@@ -28,6 +28,8 @@ let calling = false;
 // When the drawer had last been drawn as Cmd+E brought it back. Still the same the next time: it can't be told here, so it just closes.
 let revived = -1;
 let around: { tab: string; handle: number } | null = null;
+let aroundWant: string | null = null;
+let aroundWork: Promise<void> = Promise.resolve();
 let turn: Promise<void> = Promise.resolve();
 const swapped = new Set<string>();
 const names = new Map<string, string>();
@@ -142,20 +144,38 @@ export function show(next: boolean, asked = false, side = sideOf()): void {
   });
 }
 
-async function listenAround(tab: string): Promise<void> {
-  if (around?.tab === tab) return;
-  const old = around;
-  around = null;
-  if (old) await unregister(old.handle).catch(() => {});
-  around = { tab, handle: await registerSlot({ slot: "content.root", key: tab, mode: "wrap", view: "src/ears.tsx", props: { around: true } }) };
+function queueAround(job: () => Promise<void>): Promise<void> {
+  aroundWork = aroundWork.then(job).catch(() => {});
+  return aroundWork;
+}
+
+function listenAround(tab: string): Promise<void> {
+  aroundWant = tab;
+  return queueAround(async () => {
+    if (aroundWant !== tab || around?.tab === tab) return;
+    const old = around;
+    around = null;
+    if (old) await unregister(old.handle).catch(() => {});
+    if (aroundWant !== tab) return;
+    const handle = await registerSlot({ slot: "content.root", key: tab, mode: "wrap", view: "src/ears.tsx", props: { around: true } });
+    if (aroundWant !== tab) {
+      await unregister(handle).catch(() => {});
+      return;
+    }
+    around = { tab, handle };
+  });
 }
 
 // Nothing of this plugin may stay on a tab that left the chat: it would lie over the website there.
-async function letGo(): Promise<void> {
-  if (!around || onChatPage(find(around.tab) ?? null)) return;
-  const old = around;
-  around = null;
-  await unregister(old.handle).catch(() => {});
+function letGo(): Promise<void> {
+  return queueAround(async () => {
+    const target = around?.tab ?? aroundWant;
+    if (!target || onChatPage(find(target) ?? null)) return;
+    aroundWant = null;
+    const old = around;
+    around = null;
+    if (old) await unregister(old.handle).catch(() => {});
+  });
 }
 
 type Listed = NonNullable<Tab> & { windowId?: string; pinned?: boolean; splitId?: string | null };

@@ -104,6 +104,47 @@ await wait(80);
   await wait(30);
 }
 
+// Rank 3: rapid switching between chat tabs must never leak content.root slots
+{
+  const chatTabs = [1, 2, 3, 4].map((n) => ({
+    id: `ct-${n}`,
+    url: chat.CHAT_PAGE,
+    title: "Chat",
+    favicon: null,
+    private: false,
+    loading: false,
+    active: false,
+    windowId: "w1",
+    lastActiveAt: 100 + n,
+  }));
+  G.__more = [normalTab, ...chatTabs];
+  const liveContentRoots = () => {
+    const on = new Map<number, string>();
+    let n = 0;
+    for (const m of host.mounts) {
+      if (m.startsWith("+")) on.set(++n, m);
+      else on.delete(Number(m.slice(1)));
+    }
+    return [...on.values()].filter((m) => m.startsWith("+content.root"));
+  };
+  for (let i = 0; i < 12; i++) {
+    const next = chatTabs[i % chatTabs.length];
+    G.__tab = next;
+    host.activeChanged.emit(next);
+  }
+  await wait(80);
+  ok("rapid chat tab switching leaves at most one live content.root slot", liveContentRoots().length === 1, liveContentRoots());
+  // Navigate all 4 chat tabs to websites and verify zero leaked content.root slots remain
+  for (const t of chatTabs) {
+    t.url = "https://left.example/";
+    host.updated.emit(t);
+  }
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(80);
+  ok("leaving all chat tabs unregisters every content.root slot", liveContentRoots().length === 0, liveContentRoots());
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);
