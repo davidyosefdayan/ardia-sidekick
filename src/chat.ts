@@ -1129,9 +1129,13 @@ async function ask(text: string, along: Asked): Promise<void> {
   await go(run);
 }
 
-const tabsNow = () => list() as NonNullable<Tab>[];
-const openAt = (page: Page) => tabsNow().find((tab) => tab.url === page.url);
-const tabsAlong = (asked: Message): Added[] => (asked.tabs ?? []).flatMap((page) => (openAt(page) ? [{ ...page, id: openAt(page)?.id as string }] : []));
+const tabsNow = () => (list() as NonNullable<Tab>[]).filter((tab) => !tab.private && pageOf(tab) !== null);
+const openAt = (page: Page, all = tabsNow()) => all.find((tab) => tab.url === page.url);
+const tabsAlong = (asked: Message, all = tabsNow()): Added[] =>
+  (asked.tabs ?? []).flatMap((page) => {
+    const found = openAt(page, all);
+    return found ? [{ ...page, id: found.id }] : [];
+  });
 
 // Only the first messages of a chat stay. In a branch that can be fewer than came along.
 function shorten(chat: Chat, most: number): void {
@@ -1170,7 +1174,8 @@ export const originOf = (chat: Chat): Chat | undefined => chatsHere().find((othe
 export function edit(message: Message): void {
   if (busy()) return;
   const { draft, added } = unedited(state);
-  change({ editing: { message, draft, added }, draft: message.text, added: sent.get(message)?.added.filter((tab) => tabsNow().some((other) => other.id === tab.id)) ?? tabsAlong(message), menu: null });
+  const open = tabsNow();
+  change({ editing: { message, draft, added }, draft: message.text, added: sent.get(message)?.added.filter((tab) => open.some((other) => other.id === tab.id)) ?? tabsAlong(message, open), menu: null });
 }
 
 export const leaveEdit = (): void => change(unedited(state));
@@ -1183,7 +1188,8 @@ async function amend(text: string, { message }: Editing): Promise<void> {
   Object.assign(state, unedited(state), { menu: null });
   if (at < 0) return redraw();
   const old = sent.get(message)?.tab;
-  const tab = message.page ? (tabsNow().find((other) => other.id === old && pageOf(other)) ?? openAt(message.page) ?? null) : null;
+  const open = message.page ? tabsNow() : [];
+  const tab = message.page ? (open.find((other) => other.id === old) ?? openAt(message.page, open) ?? null) : null;
   const along: Asked = { page: message.page ? (pageOf(tab) ?? message.page) : null, tab: tab?.id ?? null, highlight: message.highlight ?? "", added };
   if (at < chat.messages.length - 2) openChat(branchOf(chat, at));
   else {
@@ -1202,11 +1208,12 @@ export function retry(): void {
   const chat = state.current;
   const [asked, reply] = chat.messages.slice(-2);
   if (busy() || !(reply?.error || reply?.stopped) || asked?.role !== "user") return;
+  const open = sent.has(asked) ? [] : tabsNow();
   const again = sent.get(asked) ?? {
     page: asked.page ?? null,
-    tab: (asked.page && openAt(asked.page)?.id) ?? null,
+    tab: (asked.page && openAt(asked.page, open)?.id) ?? null,
     highlight: asked.highlight ?? "",
-    added: tabsAlong(asked),
+    added: tabsAlong(asked, open),
   };
   shorten(chat, chat.messages.length - 2);
   void ask(asked.text, again);

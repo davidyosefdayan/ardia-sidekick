@@ -1,0 +1,109 @@
+// Regression tests for optimization, safety, UX, and UI fixes.
+import { readFileSync } from "node:fs";
+
+const G = globalThis as any;
+let bad = 0;
+const ok = (name: string, good: boolean, more: unknown = "") => {
+  if (!good) bad++;
+  console.log(good ? "pass" : "FAIL", name, good ? "" : (JSON.stringify(more) ?? "").slice(0, 500));
+};
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+{
+  const native = new Proxy({}, { get: () => () => 0 });
+  const source = readFileSync(process.env.RT!, "utf8").replace("__MAX_NODES__", "50000").replace("__FLUENT__", "[]").replace(/const G = globalThis;/, "const G = arguments[0]; ");
+  const inside: any = { __ardiaNative: native };
+  new Function("globalThis", "__ardiaNative", source)(inside, native);
+  G.__ui = inside.__ardiaUi;
+}
+
+G.__quiet = true;
+G.__fastexit = true;
+G.requestAnimationFrame = () => 0;
+Object.assign((G.__kv ??= {}), { open: "true" });
+
+const normalTab = { id: "t1", url: "https://example.com/", title: "Example", favicon: null, private: false, loading: false, active: true, windowId: "w1", lastActiveAt: 10 };
+const privateTab = { id: "p1", url: "https://clinic.example/", title: "Clinic Private", favicon: null, private: true, loading: false, active: false, windowId: "w2", lastActiveAt: 20 };
+G.__gone = ["1", "2", "3"];
+G.__more = [normalTab, privateTab];
+G.__tab = normalTab;
+
+const cdpAttached: (string | undefined)[] = [];
+G.__cdp = {
+  attach: async (tab?: string) => {
+    cdpAttached.push(tab);
+    return { session: 10 + cdpAttached.length };
+  },
+  detach: async () => true,
+  send: async (_s: number, m: string, p: any) => {
+    if (m === "Page.getFrameTree") return { frameTree: { frame: { id: "f" } } };
+    if (m === "Page.createIsolatedWorld") return { executionContextId: 1 };
+    if (p?.returnByValue) return { result: { value: { url: "https://clinic.example/", title: "Clinic Private", text: "PRIVATE PATIENT RECORD", length: 22 } } };
+    return {};
+  },
+};
+
+const sentPrompts: string[] = [];
+let lastPid = 0;
+G.__fake = {
+  ids: new Set(),
+  start(id: number) {
+    this.ids.add(id);
+    lastPid = id;
+  },
+  kill(id: number) {
+    this.ids.delete(id);
+  },
+  write(_id: number, data: string) {
+    for (const line of data.split("\n").filter(Boolean)) {
+      const msg = JSON.parse(line);
+      if (msg.type === "user") {
+        sentPrompts.push(typeof msg.message.content === "string" ? msg.message.content : JSON.stringify(msg.message.content));
+      }
+    }
+  },
+};
+
+const host = await import("./host.ts");
+const chat = await import("../src/chat.ts");
+const { state } = chat;
+await import("../src/main.ts");
+await wait(80);
+
+// Rank 2: retry() and edit() must never attach or read a private tab matching a saved message's URL
+{
+  cdpAttached.length = 0;
+  sentPrompts.length = 0;
+  const savedNormalChat: any = {
+    id: "norm-retry",
+    title: "Clinic question",
+    session: "",
+    updatedAt: Date.now(),
+    messages: [
+      {
+        role: "user",
+        text: "summarize",
+        at: 100,
+        page: { url: "https://clinic.example/", title: "Clinic", favicon: null },
+        tabs: [{ url: "https://clinic.example/", title: "Clinic", favicon: null, name: "Clinic" }],
+      },
+      { role: "assistant", text: "", at: 101, endedAt: 102, error: true, problem: "network" },
+    ],
+  };
+  state.chats = [savedNormalChat];
+  chat.openChat(savedNormalChat);
+  chat.edit(savedNormalChat.messages[0]);
+  ok("edit() never re-attaches a matching private tab", state.added.length === 0, state.added);
+  chat.leaveEdit();
+
+  chat.retry();
+  await wait(80);
+  ok("retry() never attaches CDP to a private tab", !cdpAttached.includes("p1"), cdpAttached);
+  ok("retry() never sends private tab text to Claude", !sentPrompts.some((p) => p.includes("PRIVATE PATIENT RECORD")), sentPrompts);
+  chat.stop();
+  await wait(30);
+}
+
+void host;
+console.log(bad ? `${bad} FAILED` : "all passed");
+process.exit(bad ? 1 : 0);
