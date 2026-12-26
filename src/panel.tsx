@@ -41,6 +41,7 @@ export function entered(menu: string | null): boolean {
     entrance.ready = false;
     if (menu) {
       after(16, () => {
+        if (entrance.menu !== menu) return;
         entrance.ready = true;
         change({});
       });
@@ -269,7 +270,7 @@ function Reply(props: { message: Message; id: string; last: boolean; live: boole
         onClick={clear(live && steps.length > 0, () => change({ opened: { ...state.opened, [id]: !open } }))}
       >
         {working && !message.text && !held ? (
-          <Animated opacity={Math.round((now - message.at) / 1000) % 2 ? 0.55 : 1} durationMs={950} easing="ease-in-out">
+          <Animated opacity={Math.floor(Math.max(0, now - message.at) / 1000) % 2 ? 0.55 : 1} durationMs={950} easing="ease-in-out">
             <div>{status}</div>
           </Animated>
         ) : (

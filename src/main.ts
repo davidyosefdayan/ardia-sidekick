@@ -332,7 +332,10 @@ function arrive(tab: Tab): void {
   const crossing = !ours(state.current);
   const moved = tab?.id !== front;
   front = tab?.id ?? "";
-  if (place === last && !crossing) return;
+  if (place === last && !crossing) {
+    if (moved && !chat && !side) for (const door of state.doors.values()) after(0, door);
+    return;
+  }
   for (const door of state.doors.values()) after(0, door);
   if (state.settings) setting = last;
   else if (setting === last) setting = null;

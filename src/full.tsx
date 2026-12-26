@@ -36,6 +36,7 @@ function arrived(chat: string): boolean {
   if (arriving.chat !== chat) {
     Object.assign(arriving, { chat, ready: false });
     after(16, () => {
+      if (arriving.chat !== chat) return;
       arriving.ready = true;
       change({});
     });

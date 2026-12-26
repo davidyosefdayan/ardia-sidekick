@@ -570,12 +570,12 @@ export function unedited(box: Pick<State, "draft" | "added" | "editing">): Pick<
 }
 
 export function newChat(): void {
-  change({ editing: null, current: blank(), settings: false, menu: null, draft: "", usePage: true, dropped: "", added: [], stick: true, opened: {}, shown: SHOWN });
+  change({ editing: null, current: blank(), settings: false, menu: null, draft: "", usePage: true, dropped: "", added: [], stick: true, opened: {}, shown: SHOWN, under: 0 });
   look();
 }
 
 export function openChat(chat: Chat): void {
-  change({ ...unedited(state), current: chat, settings: false, menu: null, stick: true, scroll: state.scroll + 1, opened: {}, shown: SHOWN });
+  change({ ...unedited(state), current: chat, settings: false, menu: null, stick: true, scroll: state.scroll + 1, opened: {}, shown: SHOWN, under: 0 });
 }
 
 // Claude Code and Codex keep their own record of a chat, with the pages in it, so that one goes too.

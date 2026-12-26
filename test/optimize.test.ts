@@ -762,6 +762,112 @@ await wait(80);
   ok("Full page header shows 'New chat' fallback when thread title is empty", words(fullUntitled).includes("New chat"), words(fullUntitled).slice(0, 200));
 }
 
+// Rank 14: emoji in formatted CJK, ~~~~ code fence & copy hover bleed, Door Cmd+E sticky hover, sticky under on branch, entered() timer race
+{
+  const { Rich } = await import("../src/rich.tsx");
+  const { default: Door } = await import("../src/door.tsx");
+  const { entered } = await import("../src/panel.tsx");
+  const findNode = (node: any, pred: (n: any) => boolean): any => {
+    if (!node || typeof node !== "object") return null;
+    if (pred(node)) return node;
+    for (const c of node.$c ?? []) {
+      const got = findNode(c, pred);
+      if (got) return got;
+    }
+    return null;
+  };
+  const leaves = (node: any): string[] => {
+    if (typeof node === "string") return [node];
+    if (!node || typeof node !== "object") return [];
+    return (node.$c ?? []).flatMap(leaves);
+  };
+  const words = (node: any): string => leaves(node).join(" ");
+
+  // 14a: ZWJ family, flag, and skin-tone emoji inside formatted Japanese text stay intact as whole bits
+  const jpMsg = { role: "assistant", text: "**家族👨‍👩‍👧‍👦と日本🇯🇵。手👍🏽**" };
+  const jpLeaves = leaves(Rich({ owner: jpMsg, source: jpMsg.text, growing: false }));
+  ok("formatted Japanese text keeps ZWJ, flag, and skin-tone emoji intact", jpLeaves.includes("👨‍👩‍👧‍👦") && jpLeaves.includes("🇯🇵。") && jpLeaves.includes("👍🏽"), jpLeaves);
+
+  // 14b: Code block containing ~~~~ uses a longer fence (~~~~~) and hides copy hover under menus
+  const codeMsg = { role: "assistant", text: "```\n~~~~\ninner\n~~~~\n```" };
+  state.menu = null;
+  const codeOpen = Rich({ owner: codeMsg, source: codeMsg.text, growing: false });
+  const mdWidget = findNode(codeOpen, (n) => n.$k === "widget" && n.$x === "Markdown");
+  state.menu = "history";
+  const codeUnderMenu = Rich({ owner: codeMsg, source: codeMsg.text, growing: false });
+  const copyBtn = findNode(codeUnderMenu, (n) => typeof n.$h?.click === "function" && n.$s?.includes("top-[5px]"));
+  state.menu = null;
+  ok("Code block escapes ~~~~ with longer fence and disables copy hover under open menus", typeof mdWidget?.$p?.source === "string" && mdWidget.$p.source.startsWith("~~~~~\n") && !copyBtn?.$s?.includes("hover:bg-surface-hover"), [mdWidget?.$p?.source, copyBtn?.$s]);
+
+  // 14c: Door Cmd+E hover resets on click, tab switch, dropped hover-exit, and is isolated per window
+  const nt1 = { id: "nt-1", url: "ardia://newtab", title: "New Tab", favicon: null, private: false, loading: false, active: true, windowId: "dw1", lastActiveAt: 1 };
+  const nt2 = { id: "nt-2", url: "ardia://newtab", title: "New Tab", favicon: null, private: false, loading: false, active: true, windowId: "dw1", lastActiveAt: 2 };
+  const web = { ...normalTab, id: "dw-web", active: true, windowId: "dw1" };
+  G.__more = [nt1, nt2, web];
+  G.__tab = nt1;
+  host.activeChanged.emit(nt1);
+  await wait(20);
+  const origEnter = state.enter;
+  state.enter = () => {};
+  const cx1 = { notify() {} } as any;
+  const cx2 = { notify() {} } as any;
+
+  // Hover pill in window dw1
+  const d0 = Door({ windowId: "dw1" }, cx1);
+  ok("Door outer div has no mouse handlers before hover", !d0.$h?.hover && !d0.$h?.mouseMove, d0.$h);
+  const pillHoverWrap = findNode(d0, (n) => typeof n.$h?.hover === "function");
+  pillHoverWrap.$h.hover({ hovered: true });
+  const dHovered = Door({ windowId: "dw1" }, cx1);
+  const dOtherWin = Door({ windowId: "dw2" }, cx2);
+  ok("Door hover shows ⌘E in hovered window only (not another window)", words(dHovered).includes("⌘E") && !words(dOtherWin).includes("⌘E"), [words(dHovered), words(dOtherWin)]);
+
+  // Clicking Chat while hovered must clear ⌘E immediately
+  const pillBtn = findNode(dHovered, (n) => typeof n.$h?.click === "function");
+  pillBtn.$h.click();
+  const dAfterClick = Door({ windowId: "dw1" }, cx1);
+  ok("clicking Chat pill clears ⌘E so it does not stick on next new tab", !words(dAfterClick).includes("⌘E"), words(dAfterClick));
+
+  // Hover again, then switch to a new tab nt2 -> ⌘E must reset
+  findNode(dAfterClick, (n) => typeof n.$h?.hover === "function").$h.hover({ hovered: true });
+  G.__tab = nt2;
+  host.activeChanged.emit(nt2);
+  await wait(20);
+  const dAfterTab = Door({ windowId: "dw1" }, cx1);
+  ok("switching to another new tab resets stuck ⌘E hover", !words(dAfterTab).includes("⌘E"), words(dAfterTab));
+
+  // Hover again, drop pill hover-exit, then trigger outer hover(false) & outer mouseMove after grace
+  findNode(dAfterTab, (n) => typeof n.$h?.hover === "function").$h.hover({ hovered: true });
+  const dStuck1 = Door({ windowId: "dw1" }, cx1);
+  dStuck1.$h?.hover?.({ hovered: false });
+  const dRecoveredHover = Door({ windowId: "dw1" }, cx1);
+  findNode(dRecoveredHover, (n) => typeof n.$h?.hover === "function").$h.hover({ hovered: true });
+  await wait(70);
+  const dStuck2 = Door({ windowId: "dw1" }, cx1);
+  dStuck2.$h?.mouseMove?.({});
+  const dRecoveredMove = Door({ windowId: "dw1" }, cx1);
+  ok("dropped pill hover-exit recovers via outer hover(false) and outer mouseMove", !words(dRecoveredHover).includes("⌘E") && !words(dRecoveredMove).includes("⌘E"), [words(dRecoveredHover), words(dRecoveredMove)]);
+
+  state.enter = origEnter;
+  G.__more = [normalTab];
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(20);
+
+  // 14d: openChat / newChat clears state.under so hovered actions don't stick on branches
+  state.under = 12345;
+  chat.openChat(state.current);
+  const underAfterOpen = state.under;
+  state.under = 12345;
+  chat.newChat();
+  ok("openChat and newChat clear state.under", underAfterOpen === 0 && state.under === 0, [underAfterOpen, state.under]);
+
+  // 14e: closing a menu within 16ms must prevent stale timer from flipping entered() ready
+  entered("history");
+  entered(null);
+  await wait(30);
+  ok("closing a menu within 16ms ignores stale entrance timer", entered(null) === false, entered(null));
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

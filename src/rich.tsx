@@ -37,7 +37,7 @@ const behind = (ink: Ink, last: number, pieces: Piece[]) => (ink.awake && pieces
 const hears = ({ owner, awake }: Ink, at: number) =>
   awake ? { onMouseDown: (event: Parameters<typeof pressOn>[2]) => void (state.menu || pressOn(owner, at, event)), onMouseMove: () => void (state.menu || reach(owner, at)) } : {};
 
-const BITS = /[\w.-]+|[\s\S][，。、！？：；）」』”]*/gu;
+const BITS = /(?:[0-9#*]\ufe0f?\u20e3|[\w.-]+|\p{RI}\p{RI}|\p{Emoji}(?:\p{EMod}|\ufe0f\u20e3?)?(?:\u200d\p{Emoji}(?:\p{EMod}|\ufe0f)?)*|[\s\S])[\u0300-\u036f]*[，。、！？：；）」』”]*/gu;
 
 function Word(props: { word: Piece[]; size: Size; ink: Ink; at: number; more: boolean }) {
   const { ink, at, more } = props;
@@ -113,6 +113,13 @@ function Line(props: { pieces: Piece[]; size: Size; look?: string; ink: Ink; fro
 let copied = "";
 const COPIED = 1500;
 
+function fenceFor(text: string): string {
+  if (!text.includes("~~~")) return "~~~~";
+  let longest = 3;
+  for (const run of text.match(/~+/g) ?? []) if (run.length > longest) longest = run.length;
+  return "~".repeat(longest + 1);
+}
+
 function Code(props: { text: string; ink: Ink; from: number }) {
   const show = (text: string) => {
     copied = text;
@@ -124,11 +131,12 @@ function Code(props: { text: string; ink: Ink; from: number }) {
     show(props.text);
     after(COPIED, () => void (copied === props.text && show("")));
   };
+  const fence = fenceFor(props.text);
   return (
     <div class="relative w-full min-w-0 overflow-hidden" {...sleeps(props.ink)} {...hears(props.ink, props.from)}>
-      <Markdown source={`~~~~\n${props.text}\n~~~~`} />
+      <Markdown source={`${fence}\n${props.text}\n${fence}`} />
       <Mark ink={props.ink} at={props.from} />
-      <div class="absolute top-[5px] right-[5px] size-[26px] flex items-center justify-center rounded-[7px] bg-surface cursor-pointer hover:bg-surface-hover" onClick={copy}>
+      <div class={`absolute top-[5px] right-[5px] size-[26px] flex items-center justify-center rounded-[7px] bg-surface ${state.menu ? "" : "cursor-pointer hover:bg-surface-hover"}`} onClick={copy}>
         <Icon name={copied === props.text ? "checkmark" : "doc.on.doc"} size={12} color="muted" />
       </div>
     </div>
@@ -274,7 +282,7 @@ function readUp(owner: object, source: string, growing: boolean, big: boolean): 
 
 function lookOf({ block, from, to }: Kept, { awake, range }: Ink): string {
   const part = range && range[0] < to && range[1] >= from ? `${Math.max(range[0], from)},${Math.min(range[1], to)}` : "";
-  return `${scaled()} ${awake} ${range !== null} ${part} ${block.kind === "code" && copied === block.text} ${block.kind === "item" && block.digits}`;
+  return `${scaled()} ${awake} ${range !== null} ${part} ${block.kind === "code" ? `${state.menu ? 1 : 0}:${copied === block.text}` : ""} ${block.kind === "item" && block.digits}`;
 }
 
 // How much of a growing answer can't change any more: all up to the last empty line that isn't inside a code block.
@@ -298,7 +306,7 @@ export function Rich(props: { owner: object; source: string; growing: boolean; b
   const read = readUp(owner, source, growing, big);
   const complete = !growing && read.source.length === source.length;
   if (complete) {
-    const msgLook = `${scaled()}|${ink.awake ? 1 : 0}|${ink.range ? `${ink.range[0]},${ink.range[1]}` : ""}|${read.hasCode ? copied : ""}`;
+    const msgLook = `${scaled()}|${ink.awake ? 1 : 0}|${ink.range ? `${ink.range[0]},${ink.range[1]}` : ""}|${read.hasCode ? `${state.menu ? 1 : 0}:${copied}` : ""}`;
     if (read.viewLook === msgLook) return read.view as never;
     const size = big ? BIG : SMALL;
     const view = (block: Block, at: number, from: number) => <BlockView key={at} block={block} first={at === 0} size={size} ink={ink} from={from} />;
