@@ -1,30 +1,10 @@
-// Reads saved chats from either v2 per-chat storage (`chats_index` + `chat:<id>`) or legacy v1 (`chats`).
+// The saved chats, newest first, from where each has its place. Before the first write they can still be where 1.3.0 kept them all.
 export function savedChats(kv: Record<string, string | undefined>): any[] {
-  const indexRaw = kv.chats_index;
-  if (indexRaw) {
-    const index = JSON.parse(indexRaw);
-    if (index && Array.isArray(index.ids)) {
-      const legacy: any[] = kv.chats ? JSON.parse(kv.chats) ?? [] : [];
-      return index.ids
-        .map((id: string) => {
-          const raw = kv[`chat:${id}`];
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed) return parsed;
-          }
-          return legacy.find((c) => c?.id === id) ?? null;
-        })
-        .filter(Boolean);
-    }
-  }
-  return kv.chats ? JSON.parse(kv.chats) ?? [] : [];
+  const chats = Object.keys(kv).filter((key) => key.startsWith("chat:")).map((key) => JSON.parse(kv[key]!));
+  const old = kv.chats ? (JSON.parse(kv.chats) as any[]) : [];
+  return [...chats, ...old.filter((one) => !chats.some((other) => other.id === one.id))].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function chatWriteCount(sets: Record<string, number> | undefined): number {
-  if (!sets) return 0;
-  let total = 0;
-  for (const [key, count] of Object.entries(sets)) {
-    if (key === "chats" || key.startsWith("chat:")) total += count;
-  }
-  return total;
+  return Object.entries(sets ?? {}).reduce((sum, [key, count]) => sum + (key === "chats" || key.startsWith("chat:") ? count : 0), 0);
 }

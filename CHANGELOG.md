@@ -13,6 +13,8 @@ The first public version.
 **Better**
 
 - Answers start and scroll faster, and long chats stay light.
+- Saving writes only the chat that changed, not all of them.
+- The @ list and switching chat tabs stay quick with hundreds of tabs open.
 - Scroll up while an answer is being written and it stays where you are.
 - Wide tables scroll sideways. Accents, emoji, Japanese and Chinese text break and show properly.
 - Two chats side by side, or a chat beside a site, each keep their own.
@@ -30,4 +32,9 @@ The first public version.
 
 - The word on the Allow button was hard to read in Glass.
 - A long highlighted text ran out of the box.
+- In narrow windows and at large interface sizes, menus, settings and the Allow card no longer cut off their text.
+- Emoji families and flags stay whole in bold Japanese and Chinese text.
+- "Show earlier messages" could get stuck on very long messages.
+- Pasting several lines of Japanese, Chinese or Korean no longer leaves you unable to type.
+- ⌘E on the Chat button sometimes stayed after the pointer had left.
 - Someone new without Claude Code no longer ends up with another model than everyone else.

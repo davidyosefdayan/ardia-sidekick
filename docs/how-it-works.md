@@ -88,11 +88,20 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
 - Claude keeps running for 3 minutes after your last message so the next answer starts sooner, then quits.
 - The last 100 chats are kept in Ardia's plugin storage on this Mac. The bin in the chat list deletes one for good, with
   Claude Code's own copy of it.
+  - Each chat has a place of its own there (`chat:` and its id), and the names of the places are the list. `save(chat)` writes that one
+    chat, a deleted one is removed, and `test/storage.test.ts` closes Ardia after every single write to see that nothing gets lost.
+  - Ardia writes its whole storage file again for every `set` and `remove`, about 10 ms each, so one change should be one write.
+  - Ardia lets a plugin have 16 calls waiting (storage, files, programs) and turns the next one away. Never start one per chat or per
+    tab at once: with 100 chats that read nothing at all. The stand-in in `test/host.ts` has the same limit.
 - Private windows are a side of their own (`hidden()`, `ours()` and `chatsHere()` in `src/chat.ts`, `cross()` in `src/main.ts`). Their
   chats, drafts, list and open or closed drawer are never seen in normal windows, or the other way round. Nothing of them is written
   down, by Claude Code neither, and `sweep()` drops it all with the last private window.
 - Escape closes a menu, then stops the answer. After a click into the drawer's box, Escape goes to Ardia's own text field and never gets here. Up in an empty box brings back your last question. Cmd+Z undoes typing.
 - `src/after.ts`: start every timer through it. Ardia drops a timer together with the view whose click or key began it.
+- A box with a key, a click or a hover gets a name in Ardia, and what is in it starts over when that name comes or goes. So a box around
+  something of Ardia's own (`src/door.tsx`) keeps the same listeners all the time.
+- A chat that is drawn anew starts at its end, whatever `scrollNonce` said before. So one you come back to has to follow again (`sitAt()`).
+- `isDark()` and `current()` are asked once and kept until Ardia says the theme changed (`src/look.ts`).
 - `src/text.ts`: cut every text through it. Half an emoji breaks the view and the saving.
 - Two chat tabs side by side in a split show the same chat, the one in front: Ardia draws that page once for both. That's why private
   windows have a page of their own, `ardia-sidekick/private`.
@@ -116,6 +125,11 @@ A newcomer without Claude Code, or not signed in, sees that and a Set Up button 
 
 `src/full.tsx` is the full-page chat. `src/ears.tsx` hears the keyboard after Cmd+E, because Ardia can't put the cursor in
 a plugin's box: `src/typing.tsx` draws what you type and `src/keys.ts` works out what each key does.
+
+## Is it still fast?
+
+`node test/bench.mjs` times drawing, typing, saving and switching tabs, and counts the calls to Ardia. Run it before and after a change.
+It uses a stand-in for Ardia and Node without its compiler, so compare the numbers with each other, not with what you feel.
 
 ## Checking a new version of Ardia
 

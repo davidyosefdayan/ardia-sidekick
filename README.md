@@ -119,6 +119,8 @@ To remove it, turn it off in Settings › Plugins and move the folder `~/.config
 - Claude Code has to be signed in with your plan or an API key. Set-ups that live only in its settings file, like Bedrock or a
   gateway, aren't supported yet.
 - While Sidekick is on, ⌘E opens it instead of doing Ardia's "Use Selection for Find".
+- With a private and a normal window side by side, both show the drawer of the one in front until you click the other. Ardia draws it
+  once for all windows.
 - On the full chat page, input methods for Chinese, Japanese and Korean, the emoji picker and dictation don't work yet. They do
   in the drawer, as long as you click into the box.
 

@@ -11,6 +11,12 @@ const ARDIA_BACKOFF = 30_000;
 let cachedPlaces: { at: number; list: string[] } | null = null;
 let ardiaMissingUntil = 0;
 
+// Someone just added a program and asks to look again.
+export function lookAgain(): void {
+  cachedPlaces = null;
+  ardiaMissingUntil = 0;
+}
+
 export const notFound = (error: unknown): boolean => /wasn't found on PATH|ENOENT/i.test(error instanceof Error ? error.message : String(error));
 
 // nvm keeps one folder per version of Node: the newest first.

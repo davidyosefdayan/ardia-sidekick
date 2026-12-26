@@ -29,23 +29,14 @@ export default function Door(props: Props, cx: ViewContext<Props>) {
     entry.over = false;
     entry.tab = tabId;
   }
-  const leave = () => {
-    if (!entry.over) return;
-    entry.over = false;
+  const hint = (on: boolean) => {
+    if (entry.over === on) return;
+    entry.over = on;
     cx.notify();
   };
-  const outer = entry.over
-    ? {
-        onHover: (event: { hovered: boolean }) => {
-          if (!event.hovered) leave();
-        },
-        onMouseMove: () => {
-          if (Date.now() - entry.seen > GRACE) leave();
-        },
-      }
-    : {};
   return (
-    <div class="relative w-full" {...outer}>
+    // Always the same listeners here: with the first one a box gets a name of its own, and Ardia's box in it would start all over.
+    <div class="relative w-full" onHover={(event: { hovered: boolean }) => void (event.hovered || hint(false))} onMouseMove={() => void (Date.now() - entry.seen > GRACE && hint(false))}>
       <NativeSlot />
       <ScrollView key={BORN} class="absolute top-0 left-0 w-[1px] h-[1px]" onViewport={(seen: { contentHeight: number }) => ruled(seen.contentHeight, () => cx.notify())}>
         <Icon name="circle" size={RULER} color="#00000000" />
@@ -56,23 +47,19 @@ export default function Door(props: Props, cx: ViewContext<Props>) {
           <div class="w-[1px] h-[32px]" />
           <div
             onHover={(event: { hovered: boolean }) => {
-              if (event.hovered) {
-                entry.seen = Date.now();
-                if (!entry.over) {
-                  entry.over = true;
-                  cx.notify();
-                }
-              } else leave();
+              entry.seen = event.hovered ? Date.now() : 0;
+              hint(event.hovered);
             }}
             onMouseMove={() => {
-              if (entry.over) entry.seen = Date.now();
+              entry.seen = Date.now();
+              hint(true);
             }}
           >
             <Pill
               live
               lead
               onPress={() => {
-                leave();
+                hint(false);
                 state.enter?.();
               }}
             >

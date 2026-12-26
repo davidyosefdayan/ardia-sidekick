@@ -1,7 +1,7 @@
 // Changed from Ardia's OpenCode Side Chat (Apache 2.0), see NOTICE.
 import { kill, write, output, exit } from "ardia/process";
 import { active, activeChanged, closed, list, updated } from "ardia/tabs";
-import { get, set } from "ardia/storage";
+import { get, keys, remove as drop, set } from "ardia/storage";
 import { mkdir, paths, remove } from "ardia/fs";
 import { changed as themeChanged } from "ardia/theme";
 import { LOOKED, use } from "./act";
@@ -447,16 +447,16 @@ function light(message: Message): Message {
   return { ...message, page: message.page && lighter(message.page), tabs: message.tabs?.map(lighter) };
 }
 
-const INDEX_KEY = "chats_index";
-const chatKey = (id: string): string => `chat:${id}`;
-type ChatIndex = { v: 2; ids: string[] };
-
-const dirtyIds = new Set<string>();
-const savedStamps = new Map<string, string>();
-let savedIds: string[] = [];
-let savedIdsKey = "";
-let hasLegacy = false;
-let saveChain: Promise<void> = Promise.resolve();
+// Each chat has a place of its own, so a change writes one chat and not a hundred. Ardia writes its whole file again for every single
+// `set` and `remove`, so there is no list of chats beside them: the names of the places are the list.
+const KEY = "chat:";
+const changed = new Set<string>();
+// What is written down, and how each chat looked then. It also finds a change that nobody called `save` for.
+const written = new Map<string, string>();
+// Up to 1.3.0 all chats were in one place.
+const OLD = "chats";
+let old = false;
+let writing: Promise<void> = Promise.resolve();
 let started = false;
 
 function stamp(chat: Chat): string {
@@ -467,7 +467,7 @@ function stamp(chat: Chat): string {
 async function writeChat(chat: Chat): Promise<boolean> {
   const heavy = chat.messages.some((message) => (message.page?.favicon && message.page.favicon.length > 4096) || message.tabs?.some((tab) => tab.favicon && tab.favicon.length > 4096));
   const body = heavy ? { ...chat, messages: chat.messages.map(light) } : chat;
-  const key = chatKey(chat.id);
+  const key = KEY + chat.id;
   try {
     await set(key, body);
     return true;
@@ -481,63 +481,23 @@ async function writeChat(chat: Chat): Promise<boolean> {
   }
 }
 
-async function flushSave(): Promise<void> {
-  const saved = state.chats.filter((chat) => !chat.private);
-  const ids = saved.map((chat) => chat.id);
-  const idSet = new Set(ids);
-  const idsKey = ids.join("\0");
-  const toWrite: { chat: Chat; snap: string }[] = [];
-  for (const chat of saved) {
-    const snap = stamp(chat);
-    if (dirtyIds.has(chat.id) || savedStamps.get(chat.id) !== snap) toWrite.push({ chat, snap });
+async function writeDown(): Promise<void> {
+  const chats = state.chats.filter((chat) => !chat.private);
+  const here = new Set(chats.map((chat) => chat.id));
+  const next = chats.map((chat) => ({ chat, now: stamp(chat) })).filter(({ chat, now }) => changed.has(chat.id) || written.get(chat.id) !== now);
+  changed.clear();
+  // One after the other: Ardia turns a plugin's calls away when more than 16 are waiting.
+  let all = true;
+  for (const { chat, now } of next) {
+    if (await writeChat(chat)) written.set(chat.id, now);
+    else {
+      changed.add(chat.id);
+      all = false;
+    }
   }
-  dirtyIds.clear();
-  const removed = savedIds.filter((id) => !idSet.has(id));
-  const indexChanged = hasLegacy || idsKey !== savedIdsKey;
-  if (!toWrite.length && !indexChanged && !removed.length) return;
-
-  // Write changed chat bodies before the index so a crash mid-save never leaves dangling IDs.
-  let allOk = true;
-  if (toWrite.length) {
-    const results = await Promise.all(
-      toWrite.map(async ({ chat, snap }) => {
-        const ok = await writeChat(chat);
-        if (ok) savedStamps.set(chat.id, snap);
-        else dirtyIds.add(chat.id);
-        return ok;
-      }),
-    );
-    allOk = results.every(Boolean);
-  }
-
-  if (indexChanged && allOk) {
-    const index: ChatIndex = { v: 2, ids };
-    await set(INDEX_KEY, index).then(
-      () => {
-        savedIds = ids;
-        savedIdsKey = idsKey;
-      },
-      () => {},
-    );
-  }
-
-  if (removed.length && savedIdsKey === idsKey) {
-    await Promise.all(
-      removed.map((id) => {
-        savedStamps.delete(id);
-        return set(chatKey(id), null).catch(() => {});
-      }),
-    );
-  }
-
-  if (hasLegacy && allOk && savedIdsKey === idsKey) {
-    await set("chats", null).then(
-      () => {
-        hasLegacy = false;
-      },
-      () => {},
-    );
-  }
+  for (const id of [...written.keys()].filter((one) => !here.has(one))) await drop(KEY + id).then(() => void written.delete(id), () => {});
+  // The old place goes only when every chat in it has a new one.
+  if (old && all) await drop(OLD).then(() => void (old = false), () => {});
 }
 
 // Several changes in a row are written once, per changed chat. Nothing is written before old chats are read, or they would be lost.
@@ -545,11 +505,11 @@ export function save(chat?: Chat): void {
   if (!state.loaded) return;
   if (chat) {
     if (chat.private) return;
-    dirtyIds.add(chat.id);
+    changed.add(chat.id);
   }
   state.saving ??= after(SAVE, () => {
     state.saving = null;
-    saveChain = saveChain.then(flushSave).catch(() => {});
+    writing = writing.then(writeDown).catch(() => {});
   });
 }
 
@@ -1141,7 +1101,7 @@ async function ask(text: string, along: Asked): Promise<void> {
   chat.updatedAt = now;
   // Nothing asked in a private window is written down, here or by Claude Code.
   if (hidden()) chat.private = true;
-  const asked: Message = { role: "user", text, at: now, page: page && lighter(page), highlight, tabs: added.map(({ url, title, favicon, name }) => lighter({ url, title, favicon, name })) };
+  const asked: Message = { role: "user", text, at: now, page, highlight, tabs: added.map(({ url, title, favicon, name }) => ({ url, title, favicon, name })) };
   sent.set(asked, along);
   chat.messages.push(asked);
   const reply: Message = { role: "assistant", text: "", at: now, steps: [] };
@@ -1272,14 +1232,12 @@ export function retry(): void {
   void ask(asked.text, again);
 }
 
-function isChat(chat: unknown): chat is Chat {
-  if (chat === null || typeof chat !== "object") return false;
-  const one = chat as Partial<Chat>;
-  return typeof one.id === "string" && typeof one.title === "string" && Array.isArray(one.messages) && one.messages.every((message: unknown) => typeof fields(message).text === "string");
-}
-
 function known(value: unknown): Chat[] {
-  return Array.isArray(value) ? value.filter(isChat) : [];
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (chat): chat is Chat =>
+      chat !== null && typeof chat === "object" && typeof chat.id === "string" && typeof chat.title === "string" && Array.isArray(chat.messages) && chat.messages.every((message: unknown) => typeof fields(message).text === "string"),
+  );
 }
 
 function onTab(next: Tab): void {
@@ -1297,47 +1255,25 @@ function onTab(next: Tab): void {
   if (next.url !== before.url || next.title !== before.title || next.favicon !== before.favicon) soon();
 }
 
-function indexIds(value: unknown): string[] | null {
-  const data = fields(value);
-  return data.v === 2 && Array.isArray(data.ids) ? data.ids.filter((id): id is string => typeof id === "string") : null;
-}
-
+// Half of the 16 calls Ardia lets wait at once, so there is room for others.
+const READS = 8;
+// All or nothing: a chat that couldn't be read would look like a deleted one.
 async function stored(): Promise<Chat[]> {
-  savedStamps.clear();
-  dirtyIds.clear();
-  savedIds = [];
-  savedIdsKey = "";
-  hasLegacy = false;
   for (let tries = 0; tries < 5; tries++) {
     try {
-      const [indexRaw, legacyRaw] = await Promise.all([get(INDEX_KEY), get("chats")]);
-      const ids = indexIds(indexRaw);
-      const legacy = known(legacyRaw);
-      hasLegacy = legacyRaw !== null && legacyRaw !== undefined;
-      if (ids) {
-        const legacyById = new Map(legacy.map((chat) => [chat.id, chat]));
-        const loaded = await Promise.all(ids.map((id) => get(chatKey(id))));
-        const out: Chat[] = [];
-        for (let at = 0; at < ids.length; at++) {
-          const item = loaded[at];
-          if (isChat(item)) {
-            out.push(item);
-            savedStamps.set(item.id, stamp(item));
-          } else {
-            const rescued = legacyById.get(ids[at]);
-            if (rescued) {
-              out.push(rescued);
-              dirtyIds.add(rescued.id);
-            }
-          }
-        }
-        savedIds = ids;
-        savedIdsKey = ids.join("\0");
-        state.loaded = true;
-        return out;
-      }
+      const names = ((await keys()) as string[]).filter((name) => name.startsWith(KEY));
+      const before = await get(OLD);
+      const each: unknown[] = [];
+      for (let at = 0; at < names.length; at += READS) each.push(...(await Promise.all(names.slice(at, at + READS).map((name) => get(name)))));
+      const chats = known(each);
+      const ids = new Set(chats.map((chat) => chat.id));
+      written.clear();
+      changed.clear();
+      for (const chat of chats) written.set(chat.id, stamp(chat));
+      old = before !== null && before !== undefined;
       state.loaded = true;
-      return legacy;
+      // Ardia was closed while they moved: what has a new place already is the newer one.
+      return [...chats, ...known(before).filter((chat) => !ids.has(chat.id))].sort((a, b) => b.updatedAt - a.updatedAt);
     } catch {
       await nap(400);
     }

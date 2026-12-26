@@ -93,6 +93,11 @@ export const set = async (k: string, v: any) => {
   return host.set(k, v);
 };
 
+export const keys = async () => {
+  bump("storage.keys");
+  return host.keys();
+};
+
 export const mkdir = async (p: string) => {
   bump("fs.mkdir");
   return host.mkdir(p);

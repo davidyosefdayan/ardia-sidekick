@@ -48,24 +48,13 @@ const chatIn = (tab: string): Desk["chat"] | undefined => (tab === last ? state.
 function sitAt(place: string, from: Map<string, Desk> = desks): void {
   const mine = from.get(place);
   if (!mine) return;
+  const { draft, added, editing } = mine;
   if (mine.chat === state.current) {
-    if (mine.draft !== state.draft || mine.added !== state.added || mine.editing !== state.editing || mine.stick !== state.stick) {
-      change({ draft: mine.draft, added: mine.added, editing: mine.editing, stick: mine.stick });
-    }
+    if (draft !== state.draft || added !== state.added || editing !== state.editing) change({ draft, added, editing });
     return;
   }
-  change({
-    current: mine.chat,
-    draft: mine.draft,
-    added: mine.added,
-    editing: mine.editing,
-    menu: null,
-    stick: mine.stick,
-    scroll: mine.stick ? state.scroll + 1 : state.scroll,
-    opened: {},
-    shown: SHOWN,
-    under: 0,
-  });
+  // Ardia draws the chat anew here and starts it at its end, so it follows its answer again.
+  change({ current: mine.chat, draft, added, editing, menu: null, stick: true, scroll: state.scroll + 1, opened: {}, shown: SHOWN, under: 0 });
 }
 
 // From a normal window to a private one, or back. Nothing comes along.

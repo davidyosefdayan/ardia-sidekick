@@ -9,7 +9,7 @@ import { change, state, using } from "./chat";
 import { FOLDER, LineSplitter, PROGRAM, QUIET, claudeAsk } from "./claude";
 import { CODEX, CODEX_ARGS, HELLO, codexLimits } from "./codex";
 import { heard, say } from "./link";
-import { notFound, start } from "./programs";
+import { lookAgain, notFound, start } from "./programs";
 import { PROVIDERS, antigravityModels, claudeAccount, claudeModels, codexAccount, codexModels, fields, isId, words } from "./providers";
 import type { Account, Id, Model } from "./providers";
 import { limitsOf } from "./usage";
@@ -235,6 +235,7 @@ const LOOK: { [id in Id]: () => Promise<Account> } = {
 
 const looking = new Map<Id, Promise<void>>();
 export function check(id: Id, again = false): Promise<void> {
+  if (again) lookAgain();
   const had = state.accounts[id];
   const busy = looking.get(id);
   if (busy) return busy;

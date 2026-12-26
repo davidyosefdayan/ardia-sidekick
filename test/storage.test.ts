@@ -1,7 +1,14 @@
-// Per-chat storage, v1->v2 migration, crash-halfway recovery, and incremental dirty saves.
+// Where the chats are kept: moving over from 1.3.0, Ardia closed at any moment on the way, and only writing what changed.
 import { savedChats } from "./saved.ts";
 
 const G = globalThis as any;
+// Ardia closed after so many writes: what comes later never happens.
+let most = Infinity, writes = 0;
+const alive = () => writes++ < most;
+G.__kv = new Proxy({} as Record<string, string>, {
+  set: (at, key, value) => (alive() && Reflect.set(at, key, value), true),
+  deleteProperty: (at, key) => (alive() && Reflect.deleteProperty(at, key), true),
+});
 let bad = 0;
 const ok = (name: string, good: boolean, more: unknown = "") => {
   if (!good) bad++;
@@ -32,15 +39,15 @@ await chat.start();
 
 ok("v1 chats load with nothing missing", state.chats.length === 20 && state.chats[0].id === "c0" && state.chats[19].id === "c19", state.chats.length);
 
-// First save migrates v1 -> v2
+// The first save moves them over
 state.chats[0].title = "Changed once";
 chat.save(state.chats[0]);
 await wait(350);
-ok("migration creates chats_index and per-chat keys", Boolean(G.__kv.chats_index) && Boolean(G.__kv["chat:c0"]) && Boolean(G.__kv["chat:c19"]), Object.keys(G.__kv));
-ok("legacy monolithic chats key is cleared after migration completes", !G.__kv.chats || G.__kv.chats === "null", G.__kv.chats?.slice(0, 80));
-ok("all 20 chats are readable from v2 storage", savedChats(G.__kv).length === 20 && savedChats(G.__kv)[0].title === "Changed once");
+ok("each chat gets a place of its own", seed.every((one) => G.__kv[`chat:${one.id}`]), Object.keys(G.__kv));
+ok("the old place is gone, not just empty", !("chats" in G.__kv), Object.keys(G.__kv));
+ok("all 20 are there, just as they were", savedChats(G.__kv).length === 20 && seed.slice(1).every((one) => G.__kv[`chat:${one.id}`] === JSON.stringify(one)) && JSON.parse(G.__kv["chat:c0"]).title === "Changed once");
 
-// Second save: changing 1 chat writes ONLY that 1 chat key (not all 20, and not chats_index since order is unchanged)
+// Second save: changing 1 chat writes ONLY that 1 chat key (not all 20)
 const setsBefore = { ...(G.__sets ?? {}) };
 state.chats[0].title = "Changed twice";
 chat.save(state.chats[0]);
@@ -66,13 +73,28 @@ await wait(350);
 const privKeys = Object.keys((G.__sets ?? {}) as Record<string, number>).filter((k) => G.__sets[k] > (setsPriv[k] ?? 0));
 ok("private chat save writes zero keys and nothing private on disk", privKeys.length === 0 && !JSON.stringify(G.__kv).includes("secret text"), privKeys);
 
-// Deleting a normal chat clears its per-chat key and updates index without rewriting the other 19 chats
-const setsDel = { ...(G.__sets ?? {}) };
-const victim = state.chats.find((c) => c.id === "c5")!;
-chat.deleteChat(victim);
+// Deleting one takes its place away and writes nothing else
+const setsDel = JSON.stringify(G.__sets);
+writes = 0;
+chat.deleteChat(state.chats.find((c) => c.id === "c5")!);
 await wait(350);
-const delKeys = Object.keys((G.__sets ?? {}) as Record<string, number>).filter((k) => G.__sets[k] > (setsDel[k] ?? 0)).sort();
-ok("deleting 1 chat only touches that chat key and chats_index", delKeys.join(",") === "chat:c5,chats_index" && G.__kv["chat:c5"] === "null" && savedChats(G.__kv).length === 19, delKeys);
+ok("a deleted chat leaves nothing behind, in one write", !("chat:c5" in G.__kv) && writes === 1 && JSON.stringify(G.__sets) === setsDel && savedChats(G.__kv).length === 19, [writes, Object.keys(G.__kv)]);
+
+// A new one is one write too
+writes = 0;
+state.chats = [{ ...make("fresh"), updatedAt: Date.now() + 1000 } as any, ...state.chats];
+chat.save(state.chats[0]);
+await wait(350);
+ok("a new chat is one write", writes === 1 && savedChats(G.__kv)[0].id === "fresh", writes);
+
+// Ardia can't take it away right now: the next save tries again
+G.__dropfails = { "chat:c6": 1 };
+chat.deleteChat(state.chats.find((c) => c.id === "c6")!);
+await wait(350);
+const still = "chat:c6" in G.__kv;
+chat.save();
+await wait(350);
+ok("a chat that couldn't be deleted is deleted with the next save", still && !("chat:c6" in G.__kv), Object.keys(G.__kv));
 
 // Lone surrogate in 1 chat only sanitizes & writes that 1 chat
 const setsSur = { ...(G.__sets ?? {}) };
@@ -82,63 +104,72 @@ await wait(350);
 const surKeys = Object.keys((G.__sets ?? {}) as Record<string, number>).filter((k) => G.__sets[k] > (setsSur[k] ?? 0));
 ok("lone surrogate fallback only touches the affected chat", surKeys.join(",") === "chat:c1" && JSON.parse(G.__kv["chat:c1"]).messages[1].text.includes("\ufffd"), [surKeys, G.__kv["chat:c1"]?.slice(0, 120)]);
 
-// Crash halfway through migration — Scenario 1: 5 chat:<id> keys written, crash BEFORE chats_index
-{
-  const partialKv: Record<string, string> = {
-    chats: JSON.stringify([make("m0", "Legacy 0"), make("m1", "Legacy 1"), make("m2", "Legacy 2")]),
-    "chat:m0": JSON.stringify(make("m0", "Partial 0")),
-  };
-  for (const k of Object.keys(G.__kv)) delete G.__kv[k];
-  Object.assign(G.__kv, partialKv);
+// Ardia closed after every single write there is, first while they move over and then in everyday use
+const reset = async (kv: Record<string, string>) => {
+  most = Infinity;
+  for (const key of Object.keys(G.__kv)) delete G.__kv[key];
+  Object.assign(G.__kv, kv);
   state.chats = [];
   state.loaded = false;
   await chat.start();
-  ok("crash before chats_index recovers all legacy chats intact", state.chats.length === 3 && state.chats.map((c) => c.id).join(",") === "m0,m1,m2", state.chats.map((c) => c.id));
+};
+const six = Array.from({ length: 6 }, (_, i) => ({ ...make(`m${i}`), updatedAt: 1_000_000 - i }));
+const layouts = { "moving over": { chats: JSON.stringify(six) }, "everyday": Object.fromEntries(six.map((one) => [`chat:${one.id}`, JSON.stringify(one)])) };
+for (const [when, kv] of Object.entries(layouts)) {
+  const lost: unknown[] = [];
+  let steps = 0;
+  for (let at = 0; at <= 9; at++) {
+    await reset(kv as Record<string, string>);
+    writes = 0;
+    most = at;
+    const two = state.chats.find((one) => one.id === "m2")!;
+    two.title = "Newer";
+    chat.save(two);
+    chat.deleteChat(state.chats.find((one) => one.id === "m4")!);
+    state.chats = [{ ...make("n0"), updatedAt: 2_000_000 } as any, ...state.chats];
+    chat.save(state.chats[0]);
+    await wait(300);
+    steps = writes;
+    await reset({ ...G.__kv });
+    const ids = state.chats.map((one) => one.id);
+    if (["m0", "m1", "m2", "m3", "m5"].some((id) => !ids.includes(id)) || new Set(ids).size !== ids.length || state.chats.some((one) => one.messages.length !== 2)) lost.push([at, ids]);
+    chat.save();
+    await wait(300);
+    if (savedChats(G.__kv).map((one) => one.id).join() !== ids.join() || "chats" in G.__kv) lost.push([at, "disk", Object.keys(G.__kv)]);
+  }
+  ok(`${when}: closed after any write, no chat is lost or there twice`, !lost.length, lost);
+  ok(`${when}: no more writes than needed`, steps === (when === "everyday" ? 3 : 7), steps);
 }
 
-// Crash halfway through migration — Scenario 2: chats_index written, 1 chat:<id> missing, legacy chats still present
+// A full list: Ardia turns away the 17th call that waits
 {
-  const partialKv: Record<string, string> = {
-    chats: JSON.stringify([make("k0", "Old 0"), make("k1", "Old 1"), make("k2", "Old 2")]),
-    chats_index: JSON.stringify({ v: 2, ids: ["k0", "k1", "k2"] }),
-    "chat:k0": JSON.stringify(make("k0", "New 0")),
-    // chat:k1 intentionally missing (simulated crash/write failure)
-    "chat:k2": JSON.stringify(make("k2", "New 2")),
-  };
-  for (const k of Object.keys(G.__kv)) delete G.__kv[k];
-  Object.assign(G.__kv, partialKv);
-  state.chats = [];
-  state.loaded = false;
-  await chat.start();
-  ok(
-    "crash with partial v2 keys rescues missing chat from legacy and preserves new v2 chats",
-    state.chats.length === 3 && state.chats[0].title === "New 0" && state.chats[1].title === "Old 1" && state.chats[2].title === "New 2",
-    state.chats.map((c) => `${c.id}:${c.title}`),
-  );
+  const many = Array.from({ length: 100 }, (_, i) => ({ ...make(`f${i}`), updatedAt: 1_000_000 - i }));
+  await reset({ chats: JSON.stringify(many) });
+  chat.save();
+  await wait(900);
+  ok("100 chats move over in one go", !("chats" in G.__kv) && savedChats(G.__kv).length === 100, savedChats(G.__kv).length);
+  await reset({ ...G.__kv });
+  ok("and are all there after a restart", state.loaded && state.chats.map((one) => one.id).join() === many.map((one) => one.id).join(), [state.loaded, state.chats.length]);
 }
 
-// Steady-state v2 reload (no legacy chats key)
-{
-  const v2Kv: Record<string, string> = {
-    chats_index: JSON.stringify({ v: 2, ids: ["v0", "v1"] }),
-    "chat:v0": JSON.stringify(make("v0", "Saved V0")),
-    "chat:v1": JSON.stringify(make("v1", "Saved V1")),
-  };
-  for (const k of Object.keys(G.__kv)) delete G.__kv[k];
-  Object.assign(G.__kv, v2Kv);
+// Read again later instead of losing one
+await reset(layouts.everyday);
+const order = state.chats.map((one) => one.id).join();
+for (const trouble of [{ __getfails: { "chat:m1": 1 } }, { __keysfail: 1 }]) {
+  Object.assign(G, trouble);
   state.chats = [];
   state.loaded = false;
   await chat.start();
-  ok("steady-state v2 reload restores chats in index order", state.chats.length === 2 && state.chats[0].title === "Saved V0" && state.chats[1].title === "Saved V1", state.chats.map((c) => c.title));
-
-  // Transient read failure on a per-chat key retries instead of silently dropping the chat
-  state.chats = [];
-  state.loaded = false;
-  G.__getfails = { "chat:v1": 1 };
-  await chat.start();
-  G.__getfails = undefined;
-  ok("transient per-chat storage read failure retries instead of dropping the chat", state.chats.length === 2 && state.chats[1].title === "Saved V1", state.chats.map((c) => c.title));
+  ok("a place that can't be read at first is read again", state.chats.map((one) => one.id).join() === order && order === "m0,m1,m2,m3,m4,m5", state.chats.map((one) => one.id));
 }
+G.__getfails = { "chat:m1": 99 };
+state.chats = [];
+state.loaded = false;
+writes = 0;
+await chat.start();
+chat.save();
+await wait(350);
+ok("and when it never can be, nothing is written or deleted", !state.loaded && writes === 0 && Object.keys(G.__kv).filter((key) => key.startsWith("chat:")).length === 6, [state.loaded, writes]);
 
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

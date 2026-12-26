@@ -127,13 +127,13 @@ export function startBeside(): void {
   updated.on((tab: Tab) => {
     if (!tab || !state.current.beside?.includes(tab.id)) return void (tab && !tab.loading && loading.delete(tab.id));
     if (tab.loading) loading.add(tab.id);
-    else if (loading.delete(tab.id) && state.side && onChatPage()) for (const wait of [500, 3000]) after(wait, () => shoot(tab.id));
-    if (onChatPage()) soon();
+    else if (loading.delete(tab.id)) for (const wait of [500, 3000]) after(wait, () => shoot(tab.id));
+    soon();
   });
   closed.on(({ id }: { id: string }) => {
     shots.delete(id);
     loading.delete(id);
-    if (onChatPage() && state.current.beside?.includes(id)) soon();
+    if (state.current.beside?.includes(id)) soon();
   });
 }
 

@@ -473,13 +473,21 @@ async function flushSave(): Promise<{ ms: number; bytes: number; calls: number; 
   if (captured) {
     const t0 = performance.now();
     (captured as () => void)();
-    for (let tick = 0; tick < 20; tick++) await Promise.resolve();
-    ms = performance.now() - t0;
+    // Writes wait for each other, so it is over when nothing new was asked for a while.
+    for (let calls = -1, quiet = 0; quiet < 5; ) {
+      await new Promise((go) => setImmediate(go));
+      if (totalHostCalls() === calls) quiet++;
+      else {
+        calls = totalHostCalls();
+        quiet = 0;
+        ms = performance.now() - t0;
+      }
+    }
   }
   return { ms, bytes: benchMetrics.bytesWritten, calls: totalHostCalls(), callsDetail: summarizeCalls() };
 }
 
-// Warmup once (runs one-time v1->v2 migration when legacy storage is present)
+// Once before: this moves all chats over from where 1.3.0 kept them
 state.chats[0].title = "Migrated title";
 state.chats[0].updatedAt = Date.now();
 await flushSave();

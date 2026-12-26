@@ -575,7 +575,7 @@ await wait(80);
   };
   const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
 
-  // 12a: Switching between two places holding the same chat must restore each place's own draft and stick
+  // 12a: Switching between two places holding the same chat must bring back each place's own text
   const sharedChat: any = { id: "sit-shared", title: "Shared", session: "", updatedAt: Date.now(), messages: [{ role: "user", text: "hi", at: 1 }, { role: "assistant", text: "hey", at: 2, endedAt: 3 }] };
   const otherChat: any = { id: "sit-other", title: "Other", session: "", updatedAt: Date.now(), messages: [{ role: "user", text: "yo", at: 4 }, { role: "assistant", text: "sup", at: 5, endedAt: 6 }] };
   state.chats = [sharedChat, otherChat];
@@ -600,13 +600,13 @@ await wait(80);
   chat.type("tab1 draft");
   state.stick = true;
 
-  // Switch back to normalTab (drawer): must restore "drawer draft" and stick=false even though mine.chat === state.current
+  // Switch back to normalTab (drawer): must restore "drawer draft" even though mine.chat === state.current
   G.__tab = normalTab;
   host.activeChanged.emit(normalTab);
   await wait(20);
-  ok("sitAt restores draft and stick even when both places show the same chat", state.draft === "drawer draft" && state.stick === false, [state.draft, state.stick]);
+  ok("each place keeps its own text, also with the same chat in both", state.draft === "drawer draft", state.draft);
 
-  // 12b: Switching from chatTab1 (otherChat, stick=false) to chatTab2 and back to chatTab1 must keep stick=false and NOT bump scroll
+  // 12b: Switching from chatTab1 (otherChat, stick=false) to chatTab2 and back: Ardia draws it anew and at its end, whatever it was before, so it has to follow again
   G.__tab = chatTab1;
   host.activeChanged.emit(chatTab1);
   await wait(20);
@@ -620,7 +620,7 @@ await wait(80);
   G.__tab = chatTab1;
   host.activeChanged.emit(chatTab1);
   await wait(20);
-  ok("sitAt restores stick=false without bumping scrollNonce when returning to scrolled-up chat tab", state.current === otherChat && state.stick === false && state.scroll === scrollBefore, [state.current.id, state.stick, state.scroll, scrollBefore]);
+  ok("a chat you come back to is at its end and follows its answer", state.current === otherChat && state.stick === true && state.scroll > scrollBefore, [state.current.id, state.stick, state.scroll, scrollBefore]);
 
   // 12c: Switching back to a tab that had Settings open keeps Settings open even when switching chats
   state.settings = true;
@@ -814,11 +814,13 @@ await wait(80);
 
   // Hover pill in window dw1
   const d0 = Door({ windowId: "dw1" }, cx1);
-  ok("Door outer div has no mouse handlers before hover", !d0.$h?.hover && !d0.$h?.mouseMove, d0.$h);
-  const pillHoverWrap = findNode(d0, (n) => typeof n.$h?.hover === "function");
+  // The box around Ardia's own has its listeners all the time: a first one gives it a name, and Ardia's box in it would start over.
+  const listens = (node: any) => Object.keys(node.$h ?? {}).sort().join();
+  const pillHoverWrap = findNode(d0, (n) => n !== d0 && typeof n.$h?.hover === "function");
   pillHoverWrap.$h.hover({ hovered: true });
   const dHovered = Door({ windowId: "dw1" }, cx1);
   const dOtherWin = Door({ windowId: "dw2" }, cx2);
+  ok("the box around Ardia's own listens the same before and during the hover", listens(d0) === "hover,mouseMove" && listens(dHovered) === listens(d0), [listens(d0), listens(dHovered)]);
   ok("Door hover shows ⌘E in hovered window only (not another window)", words(dHovered).includes("⌘E") && !words(dOtherWin).includes("⌘E"), [words(dHovered), words(dOtherWin)]);
 
   // Clicking Chat while hovered must clear ⌘E immediately
