@@ -666,6 +666,102 @@ await wait(80);
   ok("Show earlier messages advances even with 1-message pages, and floating down arrow returns to latest", hasBack && words(v3).includes("LATEST_MSG") && !words(v3).includes("Back to the latest") && state.stick === true, [hasBack, words(v3).includes("LATEST_MSG"), words(v3).includes("Back to the latest"), state.stick]);
 }
 
+// Rank 13: narrow drawer & 150% Interface size clipping/overflow fixes
+{
+  const { default: Panel, Models, Permission, Usage } = await import("../src/panel.tsx");
+  const { default: Full } = await import("../src/full.tsx");
+  const { Settings } = await import("../src/settings.tsx");
+  const { PopUp } = await import("../src/form.tsx");
+  const { Rich } = await import("../src/rich.tsx");
+  const { modelName } = await import("../src/panel.tsx");
+  const findNode = (node: any, pred: (n: any) => boolean): any => {
+    if (!node || typeof node !== "object") return null;
+    if (pred(node)) return node;
+    for (const c of node.$c ?? []) {
+      const got = findNode(c, pred);
+      if (got) return got;
+    }
+    return null;
+  };
+  const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+
+  // 13a: Panel Composer model picker has min-w-0 & truncate so long model names don't push Ring/Send off-screen
+  state.settings = false;
+  state.menu = null;
+  const panelTree = Panel({}, { notify() {} } as any);
+  const nameText = modelName();
+  const modelLabel = findNode(panelTree, (n) => Array.isArray(n.$c) && n.$c.length === 1 && n.$c[0] === nameText && typeof n.$s === "string" && n.$s.includes("font-medium"));
+  const modelBtn = findNode(panelTree, (n) => Array.isArray(n.$c) && n.$c.includes(modelLabel));
+  ok("Panel Composer model picker truncates with min-w-0", !!modelLabel?.$s?.includes("truncate") && !!modelBtn?.$s?.includes("min-w-0"), [modelBtn?.$s, modelLabel?.$s]);
+
+  // 13b: Settings Left wide mode gives name w-[88px] truncate pr-[8px] so "Sonnet, week" doesn't collide with bar
+  const prevAccounts = { ...state.accounts };
+  const prevLimits = state.limits;
+  state.accounts = { claude: { state: "in", who: "a@b.c", plan: "Max", problem: "", at: Date.now() } };
+  state.limits = { at: Date.now(), five: { left: 80, resets: 0 }, week: { left: 70, resets: 0 }, own: { sonnet: { left: 60, resets: 0 } } } as any;
+  const setTree = Settings({ wide: true });
+  const sonnetLabel = findNode(setTree, (n) => Array.isArray(n.$c) && n.$c[0] === "Sonnet, week");
+  ok("Settings wide Left limit label uses w-[88px] truncate pr-[8px]", !!sonnetLabel?.$s?.includes("w-[88px]") && !!sonnetLabel?.$s?.includes("truncate") && !!sonnetLabel?.$s?.includes("pr-[8px]"), sonnetLabel?.$s);
+  state.accounts = prevAccounts;
+  state.limits = prevLimits;
+
+  // 13c: PopUp allows shrinking with min-w-0 instead of shrink-0
+  const pop = PopUp({ text: "Very Long Model Name Pro Max", onPress: () => {} });
+  ok("PopUp uses shrink min-w-0 instead of shrink-0", !pop.$s.includes("shrink-0") && pop.$s.includes("min-w-0"), pop.$s);
+
+  // 13d: Models, Usage, and Full History menus clamp with max-w-full; Usage Fact truncates label and keeps value shrink-0
+  const modSheet = Models({ ready: true });
+  const prevRoom = state.current.room;
+  state.current.room = { used: 12000, max: 200000, compact: 180000 };
+  const useSheet = Usage({ ready: true });
+  const factLabel = findNode(useSheet, (n) => Array.isArray(n.$c) && n.$c[0] === "Shortens itself at");
+  const factVal = findNode(useSheet, (n) => Array.isArray(n.$c) && n.$c[0] === "180K tokens");
+  const prevMenu = state.menu;
+  state.menu = "history";
+  const fullHist = Full({}, { notify() {} } as any);
+  const histSheet = findNode(fullHist, (n) => typeof n.$s === "string" && n.$s.includes("w-[340px]"));
+  state.menu = prevMenu;
+  state.current.room = prevRoom;
+  ok(
+    "Menus clamp with max-w-full and Usage Fact truncates label safely",
+    modSheet.$s.includes("max-w-full") && useSheet.$s.includes("max-w-full") && !!histSheet?.$s?.includes("max-w-full") && !!factLabel?.$s?.includes("truncate") && !!factVal?.$s?.includes("shrink-0"),
+    [modSheet.$s, useSheet.$s, histSheet?.$s, factLabel?.$s, factVal?.$s],
+  );
+
+  // 13e: Permission wraps long spaceless text in type actions and keeps buttons single-line
+  const fakeRun: any = {
+    chat: state.current,
+    asking: {
+      at: 0,
+      action: "type",
+      site: "https://example.com/",
+      text: `first line\n${"A".repeat(90)}`,
+      control: { kind: "field", label: "Token", near: "", to: "" },
+      answer: () => {},
+    },
+  };
+  state.runs.set(state.current.id, fakeRun);
+  const permTree = Permission({ live: true, letters: 30 });
+  state.runs.delete(state.current.id);
+  const hasLongUnbroken = !!findNode(permTree, (n) => Array.isArray(n.$c) && n.$c[0] === "A".repeat(90));
+  const hasChunk = !!findNode(permTree, (n) => Array.isArray(n.$c) && n.$c[0] === "A".repeat(30));
+  const denyText = findNode(permTree, (n) => Array.isArray(n.$c) && n.$c[0] === "Don’t allow");
+  ok("Permission chunks long spaceless type lines and keeps buttons nowrap/truncate", !hasLongUnbroken && hasChunk && !!denyText?.$s?.includes("whitespace-nowrap"), [hasLongUnbroken, hasChunk, denyText?.$s]);
+
+  // 13f: 3-column Table gets horizontal min-w scrolling (min-w-[312px])
+  const tblMsg = { role: "assistant", text: "| A | B | C |\n| - | - | - |\n| 1 | 2 | 3 |" };
+  const tblTree = Rich({ owner: tblMsg, source: tblMsg.text, growing: false });
+  const tblInner = findNode(tblTree, (n) => typeof n.$s === "string" && n.$s.includes("min-w-[312px]"));
+  ok("3-column Table sets min-w-[312px] for horizontal scroll", !!tblInner);
+
+  // 13g: Full page thread header falls back to "New chat" when title is empty
+  const prevCur = state.current;
+  state.current = { id: "untitled-thread", title: "", session: "", updatedAt: Date.now(), messages: [{ role: "user", text: "hi", at: 1 }] };
+  const fullUntitled = Full({}, { notify() {} } as any);
+  state.current = prevCur;
+  ok("Full page header shows 'New chat' fallback when thread title is empty", words(fullUntitled).includes("New chat"), words(fullUntitled).slice(0, 200));
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

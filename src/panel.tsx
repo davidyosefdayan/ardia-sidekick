@@ -652,7 +652,7 @@ export function Models(props: { ready: boolean; class?: string }) {
   const levels = efforts.length > 1 ? thinking(efforts) : null;
   const foot = <Row index={add(openSettings)} icon="gearshape" label="Configure models" picked={false} onPress={openSettings} />;
   return (
-    <Sheet ready={props.ready} tall foot={[levels, foot]} class={props.class ?? "bottom-[54px] right-[18px] w-[200px]"}>
+    <Sheet ready={props.ready} tall foot={[levels, foot]} class={props.class ?? "bottom-[54px] right-[18px] w-[200px] max-w-full"}>
       {lists}
     </Sheet>
   );
@@ -679,9 +679,9 @@ export function Tabs(props: { ready: boolean; class?: string }) {
 }
 
 const Fact = (props: { name: string; value: string }) => (
-  <div class="flex flex-row items-center justify-between w-full h-[25.5px] px-[8px] text-[13px] leading-[18px]">
-    <div class="text-muted">{props.name}</div>
-    <div class="text-foreground">{props.value}</div>
+  <div class="flex flex-row items-center justify-between gap-[8px] w-full h-[25.5px] px-[8px] text-[13px] leading-[18px]">
+    <div class="min-w-0 truncate text-muted">{props.name}</div>
+    <div class="shrink-0 text-foreground">{props.value}</div>
   </div>
 );
 
@@ -698,7 +698,7 @@ export function Usage(props: { ready: boolean; class?: string }) {
     { name: `Week, ${family}`, value: left(limits?.own?.[family.toLowerCase()], now) },
   ].flatMap(({ name, value }) => (value === null ? [] : [{ name, value }]));
   return (
-    <Sheet ready={props.ready} class={props.class ?? "bottom-[54px] right-[12px] w-[240px]"}>
+    <Sheet ready={props.ready} class={props.class ?? "bottom-[54px] right-[12px] w-[240px] max-w-full"}>
       {room ? <Fact name="Context" value={`${short(room.used)}/${short(room.max)} tokens`} /> : null}
       {room?.compact ? <Fact name="Shortens itself at" value={`${short(room.compact)} tokens`} /> : null}
       {room && plan.length ? <Rule /> : null}
@@ -793,6 +793,18 @@ export function Elsewhere(props: { live: boolean }) {
 
 const SETTLE = 350;
 
+function wrapAsk(text: string, width: number, hard: boolean): string[] {
+  const step = Math.max(20, Math.floor(width));
+  const chunk = new RegExp(`.{1,${step}}`, "gu");
+  if (hard) return text.match(chunk) ?? [];
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    if (line.length > step && line.split(/\s+/).some((part) => part.length > step)) out.push(...(line.match(chunk) ?? [line]));
+    else out.push(line);
+  }
+  return out;
+}
+
 export function Permission(props: { live: boolean; letters?: number }) {
   const ask = asking();
   if (!ask) return null;
@@ -802,6 +814,7 @@ export function Permission(props: { live: boolean; letters?: number }) {
   // The end of an address says whose it is, so that is the part that has to be seen.
   const host = hostOf(ask.control.to || ask.site);
   const site = host.length > 40 && !host.includes(", ") ? `…${host.slice(-39)}` : host;
+  const maxLetters = props.letters ?? Math.floor((box.room - 24) / 7.3);
   return (
     <div class="shrink-0 px-[10px] pb-[8px]">
       <div class="relative w-full rounded-[16px] overflow-hidden">
@@ -818,23 +831,23 @@ export function Permission(props: { live: boolean; letters?: number }) {
           </div>
           {ask.text ? (
             <div class="flex flex-col w-full max-h-[150px] mt-[10px] px-[10px] py-[7px] rounded-[10px] bg-subtle overflow-y-scroll">
-              {(ask.action === "open" ? (ask.text.match(new RegExp(`.{1,${Math.max(20, props.letters ?? 34)}}`, "gu")) ?? []) : ask.text.split("\n")).map((line, index) => (
+              {wrapAsk(ask.text, maxLetters, ask.action === "open").map((line, index) => (
                 <div key={index} class="w-full shrink-0 text-[13px] leading-[19px] text-foreground">{line || " "}</div>
               ))}
             </div>
           ) : null}
           <div class="flex flex-row gap-[8px] w-full mt-[12px]">
             <div
-              class={`flex-1 flex items-center justify-center h-[30px] rounded-[10px] bg-surface-hover text-[13px] font-medium text-foreground ${lit("cursor-pointer hover:opacity-85")}`}
+              class={`flex-1 min-w-0 flex items-center justify-center h-[30px] px-[8px] rounded-[10px] bg-surface-hover text-[13px] font-medium text-foreground ${lit("cursor-pointer hover:opacity-85")}`}
               onClick={props.live ? () => decide(false) : undefined}
             >
-              Don’t allow
+              <div class="min-w-0 truncate whitespace-nowrap">Don’t allow</div>
             </div>
             <div
-              class={`flex-1 flex items-center justify-center h-[30px] rounded-[10px] bg-foreground text-[13px] font-medium text-[${onInk()}] ${lit("cursor-pointer hover:opacity-85")}`}
+              class={`flex-1 min-w-0 flex items-center justify-center h-[30px] px-[8px] rounded-[10px] bg-foreground text-[13px] font-medium text-[${onInk()}] ${lit("cursor-pointer hover:opacity-85")}`}
               onClick={props.live ? () => decide(true) : undefined}
             >
-              Allow
+              <div class="min-w-0 truncate whitespace-nowrap">Allow</div>
             </div>
           </div>
         </div>
@@ -894,13 +907,15 @@ function Composer(props: { live: boolean }) {
             <IconButton icon="plus" size={14} live={live} onPress={() => openMenu("tabs")} />
             <div class="flex-1" />
             <div
-              class={`flex flex-row items-center gap-[5px] h-[28px] px-[8px] rounded-[8px] text-[12.5px] ${lit("cursor-pointer hover:bg-surface-hover")}`}
+              class={`flex flex-row items-center min-w-0 gap-[5px] h-[28px] px-[8px] rounded-[8px] text-[12.5px] ${lit("cursor-pointer hover:bg-surface-hover")}`}
               onClick={live ? () => openMenu("model") : undefined}
               {...steady}
             >
-              <div class="font-medium text-muted">{modelName()}</div>
-              {effortName() ? <div class="text-muted opacity-70">{effortName()}</div> : null}
-              <Icon name="chevron.down" size={8} color="muted" />
+              <div class="min-w-0 truncate font-medium text-muted">{modelName()}</div>
+              {effortName() ? <div class="min-w-0 truncate text-muted opacity-70">{effortName()}</div> : null}
+              <div class="shrink-0 flex items-center">
+                <Icon name="chevron.down" size={8} color="muted" />
+              </div>
             </div>
             <div class="shrink-0 mr-[6px]">
               <Ring live={live} />

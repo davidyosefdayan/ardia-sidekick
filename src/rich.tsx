@@ -150,7 +150,7 @@ function Table(props: { rows: Piece[][][]; size: Size; ink: Ink; from: number })
     : null;
   return (
     <div class="w-full min-w-0 rounded-[10px] border border-border overflow-x-scroll overflow-y-scroll">
-      <div class={`flex flex-col w-full ${props.rows[0].length > 3 ? `min-w-[${props.rows[0].length * 104}px]` : ""}`}>
+      <div class={`flex flex-col w-full ${props.rows[0].length >= 3 ? `min-w-[${props.rows[0].length * 104}px]` : ""}`}>
       {props.rows.map((row, index) => (
         <div key={index} class={`flex flex-row w-full min-w-0 ${index ? "border-t border-border" : "bg-subtle"}`}>
           {row.map((cell, at) => (

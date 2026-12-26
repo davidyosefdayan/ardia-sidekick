@@ -264,9 +264,9 @@ function Menus(props: { thread: boolean; ready: boolean; hasSide: boolean }) {
   const place = props.thread ? "bottom-[0px]" : "top-[0px]";
   const sheet =
     state.menu === "usage" ? (
-      <Usage ready={props.ready} class={`${place} right-[0px] w-[240px]`} />
+      <Usage ready={props.ready} class={`${place} right-[0px] w-[240px] max-w-full`} />
     ) : state.menu === "model" ? (
-      <Models ready={props.ready} class={`${place} ${props.thread ? "right-[36px]" : "right-[8px]"} w-[200px]`} />
+      <Models ready={props.ready} class={`${place} ${props.thread ? "right-[36px]" : "right-[8px]"} w-[200px] max-w-full`} />
     ) : (
       <Tabs ready={props.ready} class={`${place} ${props.thread ? "left-[0px]" : "left-[8px]"} w-[380px] max-w-full`} />
     );
@@ -333,7 +333,7 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
       {thread ? <Thread live={live} ready={settled} now={now} sideTabs={sideTabs} hasSide={hasSide} seat={guest} /> : <Start live={live} ready={settled} now={now} intro={introTime(() => cx.notify())} />}
       <div class={`absolute top-0 left-0 right-0 flex flex-row items-center ${thread ? "h-[40px] px-[4px]" : "h-[48px] px-[12px]"}`}>
         <div class={`flex flex-row items-center min-w-0 max-w-[520px] rounded-[8px] ${lit("cursor-pointer hover:bg-surface-hover")} ${thread ? "gap-[14px] h-[28px] px-[8px]" : "gap-[6px] h-[30px] px-[10px]"} ${state.menu === "history" ? "bg-surface-hover" : ""}`} onClick={live ? () => openMenu("history") : undefined} {...steady}>
-          <div class={`truncate text-[13px] font-medium ${thread ? "text-foreground" : "text-muted"}`}>{thread ? chat.title : "Chats"}</div>
+          <div class={`truncate text-[13px] font-medium ${thread ? "text-foreground" : "text-muted"}`}>{thread ? chat.title || "New chat" : "Chats"}</div>
           <Icon name={thread ? "ellipsis" : "chevron.down"} size={thread ? 13 : 9} color="muted" />
         </div>
         <div class="flex-1" />
@@ -351,7 +351,7 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
       </div>
       {thread ? null : <Gear live={live} />}
       {live ? null : <div class="absolute inset-0" onClick={closeMenu} />}
-      {state.menu === "history" ? <History now={now} ready={ready} class={`${thread ? "top-[38px] left-[4px]" : "top-[44px] left-[12px]"} w-[340px]`} /> : null}
+      {state.menu === "history" ? <History now={now} ready={ready} class={`${thread ? "top-[38px] left-[4px]" : "top-[44px] left-[12px]"} w-[340px] max-w-full`} /> : null}
       {state.menu && state.menu !== "history" ? <Menus thread={thread} ready={ready} hasSide={hasSide} /> : null}
     </div>
   );

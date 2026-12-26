@@ -108,7 +108,7 @@ function Left(props: { of: Rest | null; name: string; wide?: boolean }) {
       {of ? <div class={`h-full rounded-full ${of.left <= 10 ? "bg-warning" : blue()} w-[${of.left}%]`} /> : null}
     </div>
   );
-  const name = <div class={`shrink-0 text-muted ${wide ? "w-[72px]" : ""}`}>{props.name}</div>;
+  const name = <div class={`shrink-0 text-muted ${wide ? "w-[88px] truncate pr-[8px]" : ""}`}>{props.name}</div>;
   const much = <div class={`shrink-0 text-foreground ${wide ? "w-[54px] text-right" : ""}`}>{of ? `${of.left}% left` : ""}</div>;
   const when = <div class={`truncate text-muted ${wide ? "shrink-0 w-[98px] text-right" : "flex-1 min-w-0"}`}>{of?.resets ? `resets ${until(of.resets, Date.now())}` : ""}</div>;
   if (wide)

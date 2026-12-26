@@ -57,7 +57,7 @@ export function Switch(props: { on: boolean }) {
 export function PopUp(props: { text: string; icon?: unknown; onPress: () => void }) {
   const hover = isDark() ? "hover:bg-foreground/14" : "hover:bg-foreground/9";
   return (
-    <div class={`shrink-0 flex flex-row items-center gap-[4px] h-[28px] max-w-[260px] pl-[6px] pr-[2px] mr-[-2px] rounded-[8px] text-[13px] leading-[16px] text-foreground cursor-pointer ${hover}`} onClick={() => props.onPress()}>
+    <div class={`shrink min-w-0 flex flex-row items-center gap-[4px] h-[28px] max-w-[55%] pl-[6px] pr-[2px] mr-[-2px] rounded-[8px] text-[13px] leading-[16px] text-foreground cursor-pointer ${hover}`} onClick={() => props.onPress()}>
       {(props.icon ?? null) as never}
       <div class="min-w-0 truncate">{props.text}</div>
       <div class="shrink-0 w-[10px] h-[14px] flex items-center justify-center">
