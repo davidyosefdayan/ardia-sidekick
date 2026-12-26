@@ -189,6 +189,36 @@ await wait(80);
   G.__fake.write = origWrite;
 }
 
+// Rank 5: theme cache updates on theme.changed; tabsOf preserves chat.beside order; guest fast-path matches full path
+{
+  const { material } = await import("../src/look.ts");
+  const { tabsOf } = await import("../src/beside.tsx");
+  G.__theme = { glass: false };
+  host.changed.emit({});
+  ok("theme cache updates to classic on themeChanged", material(null).classic === true);
+  G.__theme = { glass: true };
+  host.changed.emit({});
+  ok("theme cache updates to glass on themeChanged", material(null).classic === false);
+  G.__theme = undefined;
+  host.changed.emit({});
+
+  const tA = { ...normalTab, id: "bA", url: "https://a.example/", title: "A" };
+  const tB = { ...normalTab, id: "bB", url: "https://b.example/", title: "B" };
+  G.__more = [normalTab, tB, tA];
+  const sampleChat: any = { id: "beside-ord", title: "B", session: "", updatedAt: 1, beside: ["bA", "missing", "bB"], messages: [] };
+  ok("tabsOf preserves chat.beside order and skips closed tabs", tabsOf(sampleChat).map((t) => t.id).join(",") === "bA,bB", tabsOf(sampleChat).map((t) => t.id));
+
+  const cTab = { ...normalTab, id: "chat-front", url: chat.CHAT_PAGE, active: true };
+  G.__more = [normalTab, cTab];
+  G.__tab = cTab;
+  host.activeChanged.emit(cTab);
+  await wait(30);
+  ok("guest(false) returns null on active normal chat page", state.guest?.(false) === null);
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(30);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

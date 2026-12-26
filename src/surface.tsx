@@ -1,8 +1,7 @@
 /** @jsxImportSource ./size */
-import { isDark } from "ardia/theme";
 import { LiquidGlass } from "ardia/widgets";
 import { state } from "./chat";
-import { material } from "./look";
+import { dark as isDark, material } from "./look";
 import type { Rgb } from "./look";
 
 // What everything of ours that floats is made of. Put it first in a `relative` box, so the content draws above it.

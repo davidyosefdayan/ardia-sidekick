@@ -12,16 +12,30 @@ export const MOST = 8;
 export const WIDE = 354;
 const STALE = 20_000;
 const TOP = "h-[34px]";
-type Open = NonNullable<Tab> & { windowId?: string; active?: boolean; asleep?: boolean; discarded?: boolean; unloaded?: boolean };
+export type OpenTab = NonNullable<Tab> & { windowId?: string; active?: boolean; asleep?: boolean; discarded?: boolean; unloaded?: boolean };
+type Open = OpenTab;
 type Shot = { src: string; url: string; at: number };
 const shots = new Map<string, Shot>();
 const loading = new Set<string>();
 let work: Promise<void> = Promise.resolve();
 
-export function tabsOf(chat: Chat): Open[] {
-  if (!chat.beside?.length) return [];
-  const all = list() as Open[];
-  return chat.beside.flatMap((id) => all.find((tab) => tab.id === id) ?? []);
+export function tabsOf(chat: Chat, all?: Open[]): Open[] {
+  const wanted = chat.beside;
+  if (!wanted?.length) return [];
+  const source = all ?? (list() as Open[]);
+  if (wanted.length === 1) {
+    const found = source.find((tab) => tab.id === wanted[0]);
+    return found ? [found] : [];
+  }
+  const need = new Set(wanted);
+  const byId = new Map<string, Open>();
+  for (const tab of source) if (need.has(tab.id)) byId.set(tab.id, tab);
+  const out: Open[] = [];
+  for (const id of wanted) {
+    const tab = byId.get(id);
+    if (tab) out.push(tab);
+  }
+  return out;
 }
 // In half a small window there is only room for the chat.
 export const room = { wide: true };
@@ -152,9 +166,9 @@ function Card(props: { tab: Open; live: boolean }) {
   );
 }
 
-export function Beside(props: { live: boolean }) {
-  const tabs = tabsOf(state.current);
-  const shown = besides(state.current);
+export function Beside(props: { live: boolean; tabs?: Open[] }) {
+  const tabs = props.tabs ?? tabsOf(state.current);
+  const shown = state.side && room.wide && tabs.length > 0;
   return (
     <Animated class="relative shrink min-w-0 h-full overflow-hidden" width={shown ? WIDE : 0} durationMs={200} easing="ease-out">
       <div class="absolute top-[40px] bottom-0 left-0 right-0 flex flex-col">

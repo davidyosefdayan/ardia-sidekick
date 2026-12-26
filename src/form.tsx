@@ -3,7 +3,7 @@
 // controls/forms.rs and controls/buttons.rs. Colours come from the browser theme, so they change along with it. The few that
 // plugins aren't told are the fixed ones in crates/ardia-theme/src/tokens.rs. Its real switches and menus are macOS's own, and out of reach here.
 import { Animated, Icon } from "ardia/widgets";
-import { isDark } from "ardia/theme";
+import { dark as isDark } from "./look";
 
 type Kids = { children?: unknown };
 const lit = () => (isDark() ? "bg-foreground/10 hover:bg-foreground/14" : "bg-foreground/6 hover:bg-foreground/9");

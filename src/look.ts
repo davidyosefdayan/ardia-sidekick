@@ -1,4 +1,4 @@
-import { current } from "ardia/theme";
+import { changed as themeChanged, current, isDark } from "ardia/theme";
 import { get, set } from "ardia/storage";
 import { after } from "./after";
 import { run } from "./drive";
@@ -38,12 +38,32 @@ let look: Look = { above: true, classic: false, tint: 0, hues: {} };
 let asked = 0;
 let later = false;
 
+let darkNow: boolean | null = null;
+let glassNow: boolean | null | undefined = undefined;
+let watchingTheme = false;
+
+function watchTheme(): void {
+  if (watchingTheme) return;
+  watchingTheme = true;
+  themeChanged.on(() => {
+    darkNow = null;
+    glassNow = undefined;
+  });
+}
+
+export const dark = (): boolean => {
+  watchTheme();
+  return (darkNow ??= isDark());
+};
+
 export const hueOf = (tab: { private?: boolean; profile?: string } | null): Hue => (tab?.private ? preset("neutral") : (look.hues[tab?.profile ?? ""] ?? look.hues[""] ?? preset("plum")));
 export const barAbove = (): boolean => look.above;
 // Newer versions of Ardia say themselves whether they are drawn as glass.
 const glassy = (): boolean | null => {
+  watchTheme();
+  if (glassNow !== undefined) return glassNow;
   const { glass } = current() as { glass?: unknown };
-  return typeof glass === "boolean" ? glass : null;
+  return (glassNow = typeof glass === "boolean" ? glass : null);
 };
 
 export const material = (tab: Parameters<typeof hueOf>[0]): { classic: boolean; tint: number; hue: Rgb } => ({ classic: glassy() === null ? look.classic : !glassy(), tint: look.tint, hue: hueOf(tab).glass });

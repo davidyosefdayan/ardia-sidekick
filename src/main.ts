@@ -61,8 +61,8 @@ function cross(): void {
 }
 
 // Private chats go with the last private window.
-function sweep(): void {
-  if ((list() as Listed[]).some((tab) => hidden(tab))) return;
+function sweep(all?: Listed[]): void {
+  if ((all ?? (list() as Listed[])).some((tab) => hidden(tab))) return;
   for (const kept of [desks, homes]) kept.delete("private");
   wanted.delete("private");
   dropPrivate();
@@ -184,7 +184,8 @@ const find = (id: string) => (list() as Listed[]).find((tab) => tab.id === id);
 // Ardia's own rename, so its row stays untouched. A name the user gives the tab wins, and a tab that leaves the chat gets its own name back.
 function nameTabs(): void {
   if (!ready) return;
-  for (const tab of list() as Listed[]) {
+  const all = list() as Listed[];
+  for (const tab of all) {
     const chat = chatIn(tab.id);
     const title = chat ? nameOfTab(chat) : "Chat";
     const had = names.get(tab.id);
@@ -198,15 +199,16 @@ function nameTabs(): void {
       void nameTab(tab.id, title).catch(() => names.delete(tab.id));
     }
   }
-  keepSeats();
+  keepSeats(all);
 }
 
 // Which chat each tab has, written down: tabs live on when Ardia restarts, and so should what's in them.
 type Seats = Record<string, { chat: string; name: string }>;
 let kept = "";
-function keepSeats(): void {
+function keepSeats(all?: Listed[]): void {
   const seats: Seats = {};
-  for (const tab of (list() as Listed[]).filter((other) => onChatPage(other))) {
+  for (const tab of all ?? (list() as Listed[])) {
+    if (!onChatPage(tab)) continue;
     const chat = chatIn(tab.id);
     if (chat?.messages.length && !chat.private) seats[tab.id] = { chat: chat.id, name: names.get(tab.id) ?? "" };
   }
@@ -358,6 +360,8 @@ state.visit = async ({ url, id }) => {
 };
 // Ardia draws a chat page once, and doesn't tell it for which tab. It is the one in front, or else the one that can be seen beside a site or in another window.
 state.guest = (secret) => {
+  // Fast path: the active tab is already our own chat page on this side, so no guest lookup or tabs.list() is needed.
+  if (secret === hidden() && state.tab && onChatPage(state.tab) && state.tab.id === last) return null;
   const front = (state.tab as Listed | null)?.windowId;
   const tabs = (list() as (Listed & { active?: boolean })[]).filter((tab) => hidden(tab) === secret);
   const tops = tabs.filter((tab) => tab.active).sort((a, b) => Number(b.windowId === front) - Number(a.windowId === front));
@@ -396,8 +400,9 @@ closed.on((tab: { id: string }) => {
   desks.delete(tab.id);
   if (last === tab.id) last = GONE;
   void letGo();
-  if (ready) keepSeats();
-  sweep();
+  const all = list() as Listed[];
+  if (ready) keepSeats(all);
+  sweep(all);
 });
 registerSlot({ slot: "page.root", key: "ardia-sidekick/chat", mode: "replace", view: "src/full.tsx" }).catch(() => {});
 registerSlot({ slot: "page.root", key: "ardia-sidekick/private", mode: "replace", view: "src/full.tsx", props: { secret: true } }).catch(() => {});

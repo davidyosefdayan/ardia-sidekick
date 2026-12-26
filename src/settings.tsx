@@ -2,7 +2,7 @@
 import { Animated, Icon } from "ardia/widgets";
 import { writeText } from "ardia/clipboard";
 import { open } from "ardia/tabs";
-import { isDark } from "ardia/theme";
+import { dark as isDark } from "./look";
 import { check, flip, isShown, keyOf, signIn, signedIn, stopSigning } from "./accounts";
 import { after } from "./after";
 import { change, effortOf, modelOf, setUsual, state } from "./chat";

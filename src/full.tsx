@@ -1,9 +1,9 @@
 /** @jsxImportSource ./size */
 import type { ViewContext } from "ardia/ui";
 import { Animated, Canvas, Icon, ScrollView } from "ardia/widgets";
-import { isDark } from "ardia/theme";
 import { after } from "./after";
-import { Beside, WIDE as SIDE, besides, room, tabsOf, toggleSide } from "./beside";
+import { Beside, WIDE as SIDE, room, tabsOf, toggleSide } from "./beside";
+import type { OpenTab } from "./beside";
 import { showSettings } from "./accounts";
 import { onInk } from "./form";
 import { asGuest, busy, change, chatsHere, openChat, redraw, send, state, stop, toggleTab } from "./chat";
@@ -14,7 +14,7 @@ import { provider } from "./providers";
 import { Back, Settings } from "./settings";
 import { GLOW, RISE, glow, introTime, logoParts } from "./intro";
 import { logo } from "./logo";
-import { barAbove, hueOf } from "./look";
+import { barAbove, dark as isDark, hueOf } from "./look";
 import { BORN, RULER, ruled, scaled } from "./size/scale";
 import { Surface } from "./surface";
 import { day } from "./time";
@@ -237,16 +237,16 @@ function Reply(props: { live: boolean }) {
 }
 
 // The chat and the tab column share the page, and both give way when it gets tight.
-const chatWide = (): number => (!view ? 652 : !besides(state.current) ? view : view >= 440 + SIDE ? view - SIDE : (view * 440) / (440 + SIDE));
+const chatWide = (hasSide: boolean): number => (!view ? 652 : !hasSide ? view : view >= 440 + SIDE ? view - SIDE : (view * 440) / (440 + SIDE));
 
-function Thread(props: { live: boolean; ready: boolean; now: number; seat?: Desk }) {
+function Thread(props: { live: boolean; ready: boolean; now: number; sideTabs: OpenTab[]; hasSide: boolean; seat?: Desk }) {
   return (
     <div class="absolute inset-0 flex flex-row">
       <div class={`flex flex-col items-center ${BESIDE} h-full`}>
         <div class="shrink-0 h-[40px]" />
         <Talk chat={state.current} live={props.live} now={props.now} seat={props.seat} big />
         <div class={`shrink-0 ${COLUMN}`}>
-          <Permission live={props.live} letters={Math.floor((Math.min(832, chatWide()) - 64) / 7.3)} />
+          <Permission live={props.live} letters={Math.floor((Math.min(832, chatWide(props.hasSide)) - 64) / 7.3)} />
           <Elsewhere live={props.live} />
         </div>
         <Animated class="shrink-0 flex flex-col items-center w-full px-[14px] pb-[16.5px]" y={props.ready ? 0 : -14} opacity={props.ready ? 1 : 0} durationMs={190} easing="ease-out">
@@ -255,12 +255,12 @@ function Thread(props: { live: boolean; ready: boolean; now: number; seat?: Desk
           </div>
         </Animated>
       </div>
-      <Beside live={props.live} />
+      <Beside live={props.live} tabs={props.sideTabs} />
     </div>
   );
 }
 
-function Menus(props: { thread: boolean; ready: boolean }) {
+function Menus(props: { thread: boolean; ready: boolean; hasSide: boolean }) {
   const place = props.thread ? "bottom-[0px]" : "top-[0px]";
   const sheet =
     state.menu === "usage" ? (
@@ -276,7 +276,7 @@ function Menus(props: { thread: boolean; ready: boolean }) {
         <div class={`flex flex-col items-center ${BESIDE} px-[14px]`}>
           <div class={`relative h-[0px] ${COLUMN}`}>{sheet}</div>
         </div>
-        {besides(state.current) ? <div class={`shrink min-w-0 h-[0px] w-[${SIDE}px]`} /> : null}
+        {props.hasSide ? <div class={`shrink min-w-0 h-[0px] w-[${SIDE}px]`} /> : null}
       </div>
     );
   }
@@ -307,6 +307,8 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
   const live = state.menu === null && !guest;
   const chat = state.current;
   const thread = chat.messages.length > 0;
+  const sideTabs = thread ? tabsOf(chat) : [];
+  const hasSide = state.side && room.wide && sideTabs.length > 0;
   const now = Date.now();
   const settled = guest !== undefined || arrived(`${chat.id} ${thread}`);
   const ready = guest !== undefined || entered(state.menu);
@@ -328,7 +330,7 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
       }}>
         <Icon name="circle" size={RULER} color="#00000000" />
       </ScrollView>
-      {thread ? <Thread live={live} ready={settled} now={now} seat={guest} /> : <Start live={live} ready={settled} now={now} intro={introTime(() => cx.notify())} />}
+      {thread ? <Thread live={live} ready={settled} now={now} sideTabs={sideTabs} hasSide={hasSide} seat={guest} /> : <Start live={live} ready={settled} now={now} intro={introTime(() => cx.notify())} />}
       <div class={`absolute top-0 left-0 right-0 flex flex-row items-center ${thread ? "h-[40px] px-[4px]" : "h-[48px] px-[12px]"}`}>
         <div class={`flex flex-row items-center min-w-0 max-w-[520px] rounded-[8px] ${lit("cursor-pointer hover:bg-surface-hover")} ${thread ? "gap-[14px] h-[28px] px-[8px]" : "gap-[6px] h-[30px] px-[10px]"} ${state.menu === "history" ? "bg-surface-hover" : ""}`} onClick={live ? () => openMenu("history") : undefined} {...steady}>
           <div class={`truncate text-[13px] font-medium ${thread ? "text-foreground" : "text-muted"}`}>{thread ? chat.title : "Chats"}</div>
@@ -337,7 +339,7 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
         <div class="flex-1" />
         {thread ? (
           <div class="shrink-0 flex flex-row items-center gap-[4px] mr-[4px]">
-            {room.wide && tabsOf(chat).length ? (
+            {room.wide && sideTabs.length ? (
               <div class={`rounded-[8px] ${state.side ? "bg-surface-hover" : ""}`}>
                 <IconButton icon="list.bullet" live={live} onPress={toggleSide} />
               </div>
@@ -350,7 +352,7 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
       {thread ? null : <Gear live={live} />}
       {live ? null : <div class="absolute inset-0" onClick={closeMenu} />}
       {state.menu === "history" ? <History now={now} ready={ready} class={`${thread ? "top-[38px] left-[4px]" : "top-[44px] left-[12px]"} w-[340px]`} /> : null}
-      {state.menu && state.menu !== "history" ? <Menus thread={thread} ready={ready} /> : null}
+      {state.menu && state.menu !== "history" ? <Menus thread={thread} ready={ready} hasSide={hasSide} /> : null}
     </div>
   );
 }

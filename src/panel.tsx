@@ -4,7 +4,7 @@ import { Animated, Canvas, Favicon, Icon, NativeSlot, ScrollView, TextInput } fr
 import { writeText } from "ardia/clipboard";
 import { question } from "./act";
 import { after } from "./after";
-import { isDark } from "ardia/theme";
+import { dark as isDark } from "./look";
 import { menuModels, setUp, showSettings } from "./accounts";
 import { PushButton, onInk } from "./form";
 import { MAX_ADDED, SHOWN, asking, attached, branch, busy, change, chatsHere, choose, deleteChat, dropHighlight, edit, effortNow, highlighted, leaveEdit, limitsNow, modelNow, openChat, openTabs, originOf, ours, pageOf, redraw, retry, send, showUsage, state, sticks, stop, toggleTab, usePage } from "./chat";
