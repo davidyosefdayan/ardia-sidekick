@@ -58,7 +58,7 @@ export type Added = Page & { id: string };
 export type Tab = { id: string; url: string; title: string; favicon: string | null; private: boolean; loading: boolean } | null;
 type Output = { id: number; stream: "stdout" | "stderr"; data: string };
 type Exited = { id: number; code: number | null; signal: number | null };
-type Run = { others: Map<string, Suite>; held: Set<string>; chat: Chat; reply: Message; asked: string; home: string | null; ring: Promise<unknown> | null; suite: Suite; tab: string | null; cut: boolean; free: () => void; still: Promise<string | null>; asking: Ask | null; helper: Helper | null; ask: () => Promise<{ text: string; picture: string | null }>; stopped: boolean; seen: string; retried: boolean; blocks: number[] };
+type Run = { others: Map<string, Suite>; held: Set<string>; heldKey: string; heldAt: number; chat: Chat; reply: Message; asked: string; home: string | null; ring: Promise<unknown> | null; suite: Suite; tab: string | null; cut: boolean; free: () => void; still: Promise<string | null>; asking: Ask | null; helper: Helper | null; ask: () => Promise<{ text: string; picture: string | null }>; stopped: boolean; seen: string; retried: boolean; blocks: number[] };
 type Helper = { link: Link; by: Id; chat: Chat; key: string; pid: number; dead: boolean; run: Run | null; stderr: string; splitter: LineSplitter; rest: Timer | null; ready: Promise<void>; tools: Promise<void>; naming: boolean; named: number };
 type Asked = { page: Page | null; tab: string | null; highlight: string; added: Added[] };
 // What a chat tab keeps for itself, with what was typed but not sent.
@@ -748,10 +748,25 @@ function fail(run: Run, text: string): void {
 
 const over = (run: Run) => run.stopped || state.runs.get(run.chat.id) !== run;
 
+const HOLD_REFRESH = 200_000;
+
 function steer(run: Run, tab = run.tab): Promise<unknown> {
   if (!tab || over(run)) return Promise.resolve();
+  if (run.held.has(tab) && Date.now() - run.heldAt < HOLD_REFRESH) return run.ring ?? Promise.resolve();
   run.held.add(tab);
-  run.ring = (run.ring ?? Promise.resolve()).then(() => (over(run) ? null : ring(run.chat.id, [...run.held]))).catch(() => {});
+  run.ring = (run.ring ?? Promise.resolve())
+    .then(async () => {
+      if (over(run)) return;
+      const tabs = [...run.held];
+      const key = tabs.join("\0");
+      if (key === run.heldKey && Date.now() - run.heldAt < HOLD_REFRESH) return;
+      await ring(run.chat.id, tabs);
+      run.heldKey = key;
+      run.heldAt = Date.now();
+    })
+    .catch(() => {
+      run.heldAt = 0;
+    });
   return run.ring;
 }
 
@@ -1120,7 +1135,7 @@ async function ask(text: string, along: Asked): Promise<void> {
     if (picture) (reply.steps ??= []).push(LOOKED);
     return { text: promptFor(text, page, all), picture };
   };
-  const run: Run = { chat, reply, asked: text, home: state.tab?.id ?? null, ring: null, suite: new Suite(`claude-${chat.id}`), others: new Map(), held: new Set(), tab, cut: false, free, still, asking: null, helper: null, ask: prompt, stopped: false, seen: "", retried: false, blocks: [] };
+  const run: Run = { chat, reply, asked: text, home: state.tab?.id ?? null, ring: null, suite: new Suite(`claude-${chat.id}`), others: new Map(), held: new Set(), heldKey: "", heldAt: 0, tab, cut: false, free, still, asking: null, helper: null, ask: prompt, stopped: false, seen: "", retried: false, blocks: [] };
   state.runs.set(chat.id, run);
   Object.assign(state, { stick: true, scroll: state.scroll + 1 });
   redraw();

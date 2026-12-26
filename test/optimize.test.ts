@@ -145,6 +145,50 @@ await wait(80);
   ok("leaving all chat tabs unregisters every content.root slot", liveContentRoots().length === 0, liveContentRoots());
 }
 
+// Rank 4: repeated steer() / move tool actions on the same tab only spawn tabs.hold once
+{
+  G.__calls = [];
+  let onWrite: ((id: number, d: string) => void) | null = null;
+  const origWrite = G.__fake.write;
+  G.__fake.write = (id: number, d: string) => {
+    onWrite?.(id, d);
+    origWrite(id, d);
+  };
+  const sendTool = (name: string, input: any) =>
+    new Promise<any>((done) => {
+      const reqId = `t-${Math.random()}`;
+      onWrite = (_pid, data) => {
+        for (const line of data.split("\n").filter(Boolean)) {
+          const msg = JSON.parse(line);
+          if (msg.type === "control_response" && msg.response?.request_id === reqId) {
+            onWrite = null;
+            done(msg.response.response?.mcp_response?.result ?? msg.response);
+          }
+        }
+      };
+      host.output.emit({
+        id: lastPid,
+        stream: "stdout",
+        data: `${JSON.stringify({ type: "control_request", request_id: reqId, request: { subtype: "mcp_message", server_name: "page", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } } } })}\n`,
+      });
+    });
+
+  G.__more = [normalTab];
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  state.open = true;
+  chat.newChat();
+  void chat.send("hover 5 elements");
+  await wait(60);
+  for (let i = 0; i < 5; i++) await sendTool("ardia", { command: "hover", args: [`#b${i}`] });
+  await wait(40);
+  const holds = (G.__calls as any[]).filter(([m]) => m === "tabs.hold");
+  ok("5 move tools on the same tab call tabs.hold only once", holds.length === 1, holds.length);
+  chat.stop();
+  await wait(40);
+  G.__fake.write = origWrite;
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);
