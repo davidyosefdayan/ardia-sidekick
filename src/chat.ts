@@ -397,12 +397,28 @@ export function usePage(on: boolean): void {
 }
 
 export function openTabs(most = 9, secret = hidden()): Added[] {
-  const tabs = list() as (NonNullable<Tab> & { lastActiveAt: number })[];
-  return tabs
-    .filter((tab) => tab.id !== state.tab?.id && tab.private === secret && pageOf(tab))
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-    .slice(0, most)
-    .map((tab) => ({ id: tab.id, ...(pageOf(tab) as Page) }));
+  const currentId = state.tab?.id;
+  const all = list() as (NonNullable<Tab> & { lastActiveAt: number })[];
+  if (secret) return [];
+  const picked: (NonNullable<Tab> & { lastActiveAt: number })[] = [];
+  if (most <= 16) {
+    for (const tab of all) {
+      if (tab.id === currentId || tab.private || !/^https?:/i.test(tab.url)) continue;
+      if (picked.length < most || tab.lastActiveAt > picked[picked.length - 1].lastActiveAt) {
+        let at = picked.length;
+        while (at > 0 && tab.lastActiveAt > picked[at - 1].lastActiveAt) at--;
+        picked.splice(at, 0, tab);
+        if (picked.length > most) picked.pop();
+      }
+    }
+  } else {
+    for (const tab of all) {
+      if (tab.id !== currentId && !tab.private && /^https?:/i.test(tab.url)) picked.push(tab);
+    }
+    picked.sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+    if (picked.length > most) picked.length = most;
+  }
+  return picked.map((tab) => ({ id: tab.id, url: tab.url, title: tab.title || tab.url, favicon: tab.favicon }));
 }
 
 export function toggleTab(tab: Added): void {

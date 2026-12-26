@@ -150,6 +150,7 @@ function Light(props: { seconds: number }) {
 
 function Start(props: { live: boolean; ready: boolean; now: number; intro: number }) {
   const recent = chatsHere().filter((chat) => chat.messages.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
+  const open = mention();
   return (
     <div class={`${SHIFTED} flex flex-col items-center px-[14px]`}>
       <div class={topHalf()} />
@@ -165,10 +166,10 @@ function Start(props: { live: boolean; ready: boolean; now: number; intro: numbe
         </div>
         <Light seconds={props.intro} />
         <Box live={props.live} />
-        <Mentions class="left-[0px] w-[420px] max-w-full top-full mt-[8px]" />
+        <Mentions open={open} class="left-[0px] w-[420px] max-w-full top-full mt-[8px]" />
       </div>
       <Animated class={`relative flex flex-col mt-[16px] px-[8px] ${wide()}`} y={props.ready ? 0 : 6} opacity={props.ready ? 1 : 0} durationMs={180} easing="ease-out">
-        {(mention() ? [] : recent.map((chat) => ({ chat, note: noteOf(chat) }))).map(({ chat, note }) => (
+        {(open ? [] : recent.map((chat) => ({ chat, note: noteOf(chat) }))).map(({ chat, note }) => (
           <div key={chat.id} class={`flex flex-row items-center gap-[12px] w-full h-[34px] px-[12px] rounded-[10px] ${lit("cursor-pointer hover:bg-surface-hover")}`} onClick={props.live ? () => openChat(chat) : undefined}>
             <div class="flex-1 min-w-0 truncate text-[13.5px] text-foreground">{chat.title || "New chat"}</div>
             {note ? <Icon name={note.icon} size={13} color={note.color} /> : null}
@@ -176,8 +177,8 @@ function Start(props: { live: boolean; ready: boolean; now: number; intro: numbe
           </div>
         ))}
       </Animated>
-      {mention() || state.menu ? null : <Missing live={props.live} class="mt-[20px]" />}
-      {mention() || state.menu ? null : <div class="absolute bottom-[18px] left-0 right-0 flex justify-center text-[12px] leading-[16px] text-muted">⌘E goes back to the address box</div>}
+      {open || state.menu ? null : <Missing live={props.live} class="mt-[20px]" />}
+      {open || state.menu ? null : <div class="absolute bottom-[18px] left-0 right-0 flex justify-center text-[12px] leading-[16px] text-muted">⌘E goes back to the address box</div>}
     </div>
   );
 }

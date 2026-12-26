@@ -697,8 +697,8 @@ export function Ring(props: { live: boolean }) {
 
 // The open tabs, while an @ is being typed.
 const MOST_TABS = "That’s the most tabs for one message";
-export function Mentions(props: { class: string }) {
-  const open = mention();
+export function Mentions(props: { class: string; open?: ReturnType<typeof mention> }) {
+  const open = props.open !== undefined ? props.open : mention();
   if (!open) return null;
   const pick = (tab: Added) => {
     pickTab(tab);

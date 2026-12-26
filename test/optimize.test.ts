@@ -274,6 +274,26 @@ await wait(80);
   await wait(30);
 }
 
+// Rank 7: @ mention ranking (word-start prefix before substring, lastActiveAt descending, Unicode word boundaries)
+{
+  const { mention } = await import("../src/mention.ts");
+  G.__more = [
+    normalTab,
+    { id: "m-sub", url: "https://example.org/x", title: "Subarticle newest", favicon: null, private: false, loading: false, lastActiveAt: 999 },
+    { id: "m-pre1", url: "https://example.org/y", title: "Café Art Gallery", favicon: null, private: false, loading: false, lastActiveAt: 500 },
+    { id: "m-pre2", url: "https://art.example/", title: "Home", favicon: null, private: false, loading: false, lastActiveAt: 700 },
+    { id: "m-priv", url: "https://art.private/", title: "Art Secret", favicon: null, private: true, loading: false, lastActiveAt: 9999 },
+  ];
+  state.menu = null;
+  state.added = [];
+  state.draft = "see @art";
+  state.line = { text: "see @art", caret: 8, anchor: 8 };
+  const got = mention()?.tabs.map((t) => t.id) ?? [];
+  ok("@ mention ranks word-start prefixes by recency before substring matches and excludes private tabs", got.join(",") === "m-pre2,m-pre1,m-sub", got);
+  state.draft = "";
+  G.__more = [normalTab];
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

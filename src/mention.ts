@@ -15,15 +15,45 @@ export function wordAt(now: Line): { from: number; query: string } | null {
   return found ? { from: now.caret - found[1].length - 1, query: found[1].toLowerCase() } : null;
 }
 
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+function isWordStart(text: string, query: string, first: number): boolean {
+  for (let at = first; at >= 0; at = text.indexOf(query, at + 1)) {
+    if (at === 0) return true;
+    const prev = text.charCodeAt(at - 1);
+    // Fast ASCII check before Unicode regex (covers spaces, punctuation, slashes, hyphens, dots)
+    if (prev < 128) {
+      if (!((prev >= 48 && prev <= 57) || (prev >= 97 && prev <= 122) || (prev >= 65 && prev <= 90))) return true;
+    } else {
+      const ch = prev >= 0xdc00 && prev <= 0xdfff && at >= 2 ? text.slice(at - 2, at) : text[at - 1];
+      if (!WORD_CHAR.test(ch)) return true;
+    }
+  }
+  return false;
+}
+
 function matching(query: string): Added[] {
-  const taken = new Set(state.added.filter((tab) => tab.name).map((tab) => tab.id));
-  const score = (tab: Added) => {
-    const words = `${tab.title} ${hostOf(tab.url)}`.toLowerCase();
-    return words.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(query)) || words.startsWith(query) ? 0 : words.includes(query) ? 1 : 2;
-  };
-  const tabs = openTabs(Infinity).filter((tab) => !taken.has(tab.id));
-  if (!query) return tabs.slice(0, SHOW);
-  return [0, 1].flatMap((wanted) => tabs.filter((tab) => score(tab) === wanted)).slice(0, SHOW);
+  const taken = state.added.length ? new Set(state.added.filter((tab) => tab.name).map((tab) => tab.id)) : null;
+  if (!query) {
+    const tabs = openTabs(SHOW + (taken?.size ?? 0));
+    return taken?.size ? tabs.filter((tab) => !taken.has(tab.id)).slice(0, SHOW) : tabs.slice(0, SHOW);
+  }
+  const tabs = openTabs(Infinity);
+  const prefix: Added[] = [];
+  const contains: Added[] = [];
+  for (const tab of tabs) {
+    if (taken?.has(tab.id)) continue;
+    const hay = `${tab.title} ${hostOf(tab.url)}`.toLowerCase();
+    const first = hay.indexOf(query);
+    if (first < 0) continue;
+    if (isWordStart(hay, query, first)) {
+      prefix.push(tab);
+      if (prefix.length >= SHOW) return prefix;
+    } else if (contains.length < SHOW) {
+      contains.push(tab);
+    }
+  }
+  return prefix.length ? [...prefix, ...contains].slice(0, SHOW) : contains;
 }
 
 export function mention(): Mention | null {
