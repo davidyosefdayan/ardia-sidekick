@@ -1,6 +1,7 @@
 import { attach, detach, detached, event, send as command } from "ardia/cdp";
 import { actCall, checkCall, hideCall, lookCall, privateCall } from "./hands";
-import { after } from "./after";
+import { after, cancel } from "./after";
+import type { Timer } from "./after";
 import type { Control, Controls, Deed, Outcome } from "./hands";
 import { cut } from "./text";
 
@@ -143,7 +144,13 @@ export function reloaded(): void {
 }
 
 function within<T>(job: Promise<T | null>, most = 2500): Promise<T | null> {
-  return Promise.race([job.catch(() => null), new Promise<null>((resolve) => void after(most, () => resolve(null)))]);
+  let timer: Timer | null = null;
+  return Promise.race([
+    job.catch(() => null),
+    new Promise<null>((resolve) => {
+      timer = after(most, () => resolve(null));
+    }),
+  ]).finally(() => cancel(timer));
 }
 
 async function visit(tab: string): Promise<PageText | null> {

@@ -296,9 +296,13 @@ export async function signIn(id: Id): Promise<void> {
     if (id === "codex") {
       app = signing = await codex();
       const done = new Promise<string>((resolve) => {
-        app!.onTold = (method, params) => method === "account/login/completed" && resolve(params.success === true ? "" : words(params.error) || "Signing in didn’t work.");
-        app!.onEnd = () => resolve("Codex stopped before you were signed in.");
-        after(SIGNING, () => resolve("Signing in took too long."));
+        let late = after(SIGNING, () => finish("Signing in took too long."));
+        const finish = (text: string) => {
+          cancel(late);
+          resolve(text);
+        };
+        app!.onTold = (method, params) => method === "account/login/completed" && finish(params.success === true ? "" : words(params.error) || "Signing in didn’t work.");
+        app!.onEnd = () => finish("Codex stopped before you were signed in.");
       });
       const got = await app.ask(call("account/login/start", { type: "chatgpt", useHostedLoginSuccessPage: true }));
       const url = typeof got.result.authUrl === "string" ? got.result.authUrl : "";
@@ -326,8 +330,11 @@ export async function signIn(id: Id): Promise<void> {
 // Codex keeps its own record of a chat. A deleted chat goes there too.
 export async function forgetThread(thread: string): Promise<void> {
   const app = await codex();
-  await app.ask(call("thread/delete", { threadId: thread }));
-  app.close();
+  try {
+    await app.ask(call("thread/delete", { threadId: thread }));
+  } finally {
+    app.close();
+  }
 }
 
 // Claude counts until it is known not to be on this Mac, so a chat can say what is missing.

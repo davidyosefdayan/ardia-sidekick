@@ -686,6 +686,7 @@ function helperFor(chat: Chat): Helper {
     if (!old.run) rest(old);
     return old;
   }
+  if (old && !old.run) retire(old);
   for (const other of [...state.helpers.values()]) if (!other.run && !other.naming) retire(other);
   // Each keeps its own memory of a chat. Someone new in it gets what was said so far along with the question.
   if (chat.session && (chat.by ?? "claude") !== by) {
@@ -1380,11 +1381,14 @@ export async function start(): Promise<void> {
   const [chats, choices] = await Promise.all([stored(), get("choices").catch(() => null), recall()]);
   const saved = chats.filter((chat) => !state.chats.some((other) => other.id === chat.id));
   for (const chat of saved) {
+    let repaired = false;
     for (const message of chat.messages) {
       if (message.role !== "assistant" || message.endedAt) continue;
       Object.assign(message, { endedAt: message.at, stopped: true });
+      repaired = true;
       void unring(chat.id).catch(() => {});
     }
+    if (repaired) save(chat);
   }
   const early = state.chats.length > 0;
   state.chats = fewer([...state.chats, ...saved]);

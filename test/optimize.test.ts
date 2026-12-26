@@ -345,6 +345,70 @@ await wait(80);
   ok("Said reuses cached view when text and selection are unchanged", s1a === s1b);
 }
 
+// Rank 9: helper naming orphan retired, within() cancels timeout timer, missing ardia backs off
+{
+  // 9a: helperFor must retire an old helper for the same chat even if old.naming === true
+  const killedPids: number[] = [];
+  const origKill = G.__fake.kill;
+  G.__fake.kill = (id: number) => {
+    killedPids.push(id);
+    origKill.call(G.__fake, id);
+  };
+  chat.newChat();
+  chat.choose({ provider: "claude", model: "opus", effort: "medium" });
+  chat.type("hello");
+  await wait(30);
+  const firstHelper = state.helpers.get(state.current.id);
+  const firstPid = firstHelper?.pid ?? 0;
+  if (firstHelper) firstHelper.naming = true;
+  chat.choose({ provider: "claude", model: "sonnet", effort: "medium" });
+  chat.type("hello again");
+  await wait(30);
+  ok("replacing a helper whose title request is in flight retires the old helper", firstPid > 0 && killedPids.includes(firstPid), [firstPid, killedPids]);
+  for (const h of [...state.helpers.values()]) {
+    G.__fake.kill(h.pid);
+    state.helpers.delete(h.chat.id);
+  }
+  G.__fake.kill = origKill;
+  chat.type("");
+
+  // 9b: within() in page.ts must cancel its timeout timer once CDP finishes
+  const pages = await import("../src/page.ts");
+  const origST = globalThis.setTimeout;
+  const origCT = globalThis.clearTimeout;
+  const liveTimers = new Set<any>();
+  (globalThis as any).setTimeout = (fn: any, ms?: number, ...a: any[]) => {
+    const id = origST(() => {
+      liveTimers.delete(id);
+      fn();
+    }, ms, ...a);
+    if ((ms ?? 0) >= 2000) liveTimers.add(id);
+    return id;
+  };
+  (globalThis as any).clearTimeout = (id: any) => {
+    liveTimers.delete(id);
+    return origCT(id);
+  };
+  await pages.readTab("t1");
+  await Promise.resolve();
+  (globalThis as any).setTimeout = origST;
+  (globalThis as any).clearTimeout = origCT;
+  ok("within() cancels its timeout timer when CDP resolves", liveTimers.size === 0, liveTimers.size);
+
+  // 9c: missing ardia binary backs off instead of retrying 12+ directories on every call
+  const { start: startProg } = await import("../src/programs.ts");
+  G.__missing = ["ardia"];
+  G.__at = "";
+  G.__tried = [];
+  await startProg("ardia", ["call", "settings.get"]).catch(() => {});
+  const firstTries = G.__tried.length;
+  G.__tried = [];
+  await startProg("ardia", ["call", "settings.get"]).catch(() => {});
+  const secondTries = G.__tried.length;
+  G.__missing = [];
+  ok("missing ardia CLI backs off instead of repeating directory scan on immediate retry", firstTries > 2 && secondTries === 0, [firstTries, secondTries]);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);
