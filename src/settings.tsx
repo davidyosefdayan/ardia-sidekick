@@ -21,6 +21,7 @@ function copy(text: string): void {
   copied = text;
   change({});
   after(1400, () => {
+    if (copied !== text) return;
     copied = "";
     change({});
   });
@@ -36,15 +37,17 @@ function Command(props: { text: string }) {
   );
 }
 
-const lookedFor = new Set<Id>();
+const lookedFor = new Map<Id, Account["state"]>();
 const lookingFor = new Set<Id>();
 function again(id: Id): void {
   if (lookingFor.has(id)) return;
+  const before = state.accounts[id]?.state ?? "missing";
   lookingFor.add(id);
   change({});
   void check(id, true).then(() => {
     lookingFor.delete(id);
-    lookedFor.add(id);
+    if (state.accounts[id]?.state === before) lookedFor.set(id, before);
+    else lookedFor.delete(id);
     change({});
   });
 }
@@ -57,10 +60,10 @@ function Setup(props: { of: Provider; account: Account }) {
       {missing ? <Note text={`Paste this in Terminal to add ${of.name}. Then come back here.`} /> : null}
       {missing ? <Command text={of.install} /> : null}
       {missing && of.less ? <Note text={of.less} /> : null}
-      {missing && lookedFor.has(of.id) && account.state !== "checking" ? <Note text="Still not found. Did the line above finish in Terminal without an error?" /> : null}
+      {missing && lookedFor.get(of.id) === "missing" ? <Note text="Still not found. Did the line above finish in Terminal without an error?" /> : null}
       {!missing && of.id === "claude" ? <Note text="Paste this in Terminal to sign in. Then come back here." /> : null}
       {!missing && of.id === "claude" ? <Command text={of.signIn} /> : null}
-      {!missing && of.id === "claude" && lookedFor.has(of.id) ? <Note text="Still signed out. A key that is only set in Terminal or in Claude Code’s own settings doesn’t count here." /> : null}
+      {!missing && of.id === "claude" && lookedFor.get(of.id) === "out" ? <Note text="Still signed out. A key that is only set in Terminal or in Claude Code’s own settings doesn’t count here." /> : null}
       <div class="flex flex-row flex-wrap items-center gap-[8px] w-full">
         <PushButton text={lookingFor.has(of.id) ? "Checking…" : "Check Again"} strong onPress={() => again(of.id)} />
         <PushButton text="How It Works" onPress={() => void open(of.guide, {}).catch(() => {})} />
@@ -147,7 +150,8 @@ function Person(props: { of: Provider; first: boolean; wide?: boolean }) {
   const { of } = props;
   const account: Account = state.accounts[of.id] ?? { state: "checking", who: "", plan: "", problem: "", at: 0 };
   const signing = state.signing === of.id;
-  const wide = state.setup === of.id;
+  const hasSetup = account.state === "missing" || (of.id === "claude" && account.state === "out");
+  const wide = state.setup === of.id && hasSetup;
   const setUp = () => change({ setup: wide ? null : of.id });
   const act = () => {
     if (signing) return <PushButton text="Cancel" onPress={stopSigning} />;
@@ -272,9 +276,9 @@ export function Settings(props: { wide?: boolean }) {
               <Person key={of.id} of={of} first={index === 0} wide={props.wide} />
             ))}
           </Group>
-          <Header text="New chats" />
-          <NewChats on={on} />
-          <Header text="Model menu" note="The models you can pick from in a chat." />
+          {on.length ? <Header text="New chats" /> : null}
+          {on.length ? <NewChats on={on} /> : null}
+          {on.length ? <Header text="Model menu" note="The models you can pick from in a chat." /> : null}
           {on.map((of, index) => (
             <Models key={of.id} of={of} named={on.length > 1} first={index === 0} />
           ))}

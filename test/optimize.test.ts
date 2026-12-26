@@ -409,6 +409,37 @@ await wait(80);
   ok("missing ardia CLI backs off instead of repeating directory scan on immediate retry", firstTries > 2 && secondTries === 0, [firstTries, secondTries]);
 }
 
+// Rank 10: Settings Setup transitions (missing -> out for Codex/Antigravity & Claude), empty sections when 0 providers
+{
+  const { Settings } = await import("../src/settings.tsx");
+  const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+  const prevAccounts = { ...state.accounts };
+  const prevSetup = state.setup;
+
+  // 10a: Codex installed while Setup is open (missing -> out) must show Sign In, not a dead-end Close with empty Setup
+  state.accounts = {
+    claude: { state: "in", who: "a@b.c", plan: "Max", problem: "", at: Date.now() },
+    codex: { state: "out", who: "", plan: "", problem: "", at: Date.now() },
+    antigravity: { state: "missing", who: "", plan: "", problem: "", at: Date.now() },
+  };
+  state.setup = "codex";
+  const codexOutText = words(Settings({ wide: true }));
+  ok("Codex in 'out' state while setup='codex' shows Sign In instead of dead-end Close", codexOutText.includes("Sign In") && !codexOutText.includes("Check Again"), codexOutText.slice(0, 300));
+
+  // 10b: When 0 providers are signed in / available, Settings hides empty New chats / Model menu sections
+  state.accounts = {
+    claude: { state: "missing", who: "", plan: "", problem: "", at: Date.now() },
+    codex: { state: "missing", who: "", plan: "", problem: "", at: Date.now() },
+    antigravity: { state: "missing", who: "", plan: "", problem: "", at: Date.now() },
+  };
+  state.setup = "claude";
+  const noneText = words(Settings({ wide: true }));
+  ok("Settings hides empty Model menu when no provider is set up", !noneText.includes("Model menu"), noneText.slice(0, 300));
+
+  state.accounts = prevAccounts;
+  state.setup = prevSetup;
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

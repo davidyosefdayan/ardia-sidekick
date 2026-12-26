@@ -246,7 +246,7 @@ export function check(id: Id, again = false): Promise<void> {
     .then((account) => {
       looking.delete(id);
       state.accounts[id] = account;
-      if (account.state === "in" && state.setup === id) state.setup = null;
+      if ((account.state === "in" || (id !== "claude" && account.state === "out")) && state.setup === id) state.setup = null;
       settle();
       if (id === "claude" && account.state === "in" && (!greeting || state.settings)) readPlan();
       change({});
