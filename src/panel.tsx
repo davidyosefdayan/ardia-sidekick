@@ -20,7 +20,7 @@ import { Surface } from "./surface";
 import { Back, Mark, Settings } from "./settings";
 import { BORN, RULER, ruled, scaled } from "./size/scale";
 import { cut } from "./text";
-import { clock, day, group, span } from "./time";
+import { clock, day, span } from "./time";
 import { aim, mention, pickTab } from "./mention";
 import { Written, box, choices, freshChat, handOver, openMenu, submit, takeKeys, wrote } from "./typing";
 import { left, short } from "./usage";
@@ -541,14 +541,43 @@ export function noteOf(chat: Chat): Mark | undefined {
 
 export function History(props: { now: number; ready: boolean; class?: string }) {
   choices.list = [];
-  const chats = chatsHere().sort((a, b) => b.updatedAt - a.updatedAt);
-  const groups = (["Today", "Previous 7 days", "Older"] as const)
-    .map((name) => ({ name, chats: chats.filter((chat) => group(chat.updatedAt, props.now) === name) }))
-    .filter((entry) => entry.chats.length);
+  const chats = chatsHere();
+  let ordered = true;
+  for (let i = 1; i < chats.length; i++) {
+    if (chats[i].updatedAt > chats[i - 1].updatedAt) {
+      ordered = false;
+      break;
+    }
+  }
+  if (!ordered) chats.sort((a, b) => b.updatedAt - a.updatedAt);
+  const todayStart = new Date(props.now).setHours(0, 0, 0, 0);
+  const weekDate = new Date(todayStart);
+  weekDate.setDate(weekDate.getDate() - 7);
+  const weekStart = weekDate.getTime();
+  const today: Chat[] = [];
+  const week: Chat[] = [];
+  const older: Chat[] = [];
+  for (const chat of chats) {
+    if (chat.updatedAt >= todayStart) today.push(chat);
+    else if (chat.updatedAt >= weekStart) week.push(chat);
+    else older.push(chat);
+  }
+  const groups: { name: "Today" | "Previous 7 days" | "Older"; chats: Chat[] }[] = [];
+  if (today.length) groups.push({ name: "Today", chats: today });
+  if (week.length) groups.push({ name: "Previous 7 days", chats: week });
+  if (older.length) groups.push({ name: "Older", chats: older });
   // 32 a row, 25 a heading and 11 a line between two parts.
   let long = 5;
-  const tops = groups.flatMap((entry, index) => ((long += (index ? 11 : 0) + 25), entry.chats.map(() => (long += 32) - 32)));
-  bringUp(tops[state.aim]);
+  let aimTop: number | undefined;
+  let cursor = 0;
+  for (let g = 0; g < groups.length; g++) {
+    long += (g ? 11 : 0) + 25;
+    const count = groups[g].chats.length;
+    if (state.aim >= cursor && state.aim < cursor + count) aimTop = long + (state.aim - cursor) * 32;
+    long += count * 32;
+    cursor += count;
+  }
+  bringUp(aimTop);
   return (
     <Sheet ready={props.ready} tall long={long + 5} class={props.class ?? "top-[42px] left-[8px] right-[56px]"}>
       {groups.length === 0 ? <div class="px-[9px] py-[8px] text-[13px] text-muted">No chats yet</div> : null}
@@ -676,21 +705,35 @@ export function Usage(props: { ready: boolean; class?: string }) {
 }
 
 const DOTS = 40;
+let ringKey = "";
+let ringCommands: object[] = [];
 
 // How full the chat is. It never shows less than a dot, so an almost empty ring still reads as a ring.
 export function Ring(props: { live: boolean }) {
   const { room } = state.current;
-  const ink = isDark() ? "#ffffff" : "#000000";
+  const dark = isDark();
   const share = room ? Math.min(1, Math.max(0.04, room.used / room.max)) : 0;
-  const steps = Math.max(1, Math.ceil(share * DOTS));
-  const points = Array.from({ length: steps + 1 }, (_, index) => {
-    const turn = (index / steps) * share * 2 * Math.PI;
-    return [7 + 6 * Math.sin(turn), 7 - 6 * Math.cos(turn)];
-  });
-  const commands = [{ type: "circle", cx: 7, cy: 7, r: 7, stroke: `${ink}1c`, width: 2 }, ...(share ? [{ type: "polyline", points, stroke: `${ink}b8`, width: 2 }] : [])];
+  const key = `${dark ? 1 : 0}:${share ? Math.round(share * 1000) : 0}`;
+  if (key !== ringKey) {
+    ringKey = key;
+    const ink = dark ? "#ffffff" : "#000000";
+    if (!share) {
+      ringCommands = [{ type: "circle", cx: 7, cy: 7, r: 7, stroke: `${ink}1c`, width: 2 }];
+    } else {
+      const steps = Math.max(1, Math.ceil(share * DOTS));
+      const points = Array.from({ length: steps + 1 }, (_, index) => {
+        const turn = (index / steps) * share * 2 * Math.PI;
+        return [7 + 6 * Math.sin(turn), 7 - 6 * Math.cos(turn)];
+      });
+      ringCommands = [
+        { type: "circle", cx: 7, cy: 7, r: 7, stroke: `${ink}1c`, width: 2 },
+        { type: "polyline", points, stroke: `${ink}b8`, width: 2 },
+      ];
+    }
+  }
   return (
     <div class={`shrink-0 size-[26px] flex items-center justify-center rounded-full ${lit("cursor-pointer hover:bg-foreground/8")}`} onClick={props.live ? showUsage : undefined}>
-      <Canvas class="size-[14px]" commands={commands} />
+      <Canvas class="size-[14px]" commands={ringCommands} />
     </div>
   );
 }

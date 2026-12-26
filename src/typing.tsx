@@ -249,11 +249,17 @@ export function Written(props: { placeholder: string; look: string; row: string;
       </div>
     );
   }
+  const shown = near(now);
+  const marks = state.added.length ? named(shown.text, state.added) : [];
   return (
     <div class={`flex flex-col w-full min-w-0 text-foreground ${props.look}`}>
-      {rows(near(now), named(near(now).text, state.added)).map((row, index) => (
+      {rows(shown, marks).map((row, index) => (
         <div key={index} class={`flex flex-row flex-wrap items-center w-full min-w-0 ${props.row}`}>
-          {row.map((piece) => (piece.caret ? caret() : <div class={`max-w-full ${piece.picked ? "bg-selected" : ""} ${piece.mark ? "text-accent" : ""}`}>{piece.text}</div>))}
+          {row.map((piece) => {
+            if (piece.caret) return caret();
+            const cls = piece.picked ? (piece.mark ? "max-w-full bg-selected text-accent" : "max-w-full bg-selected") : piece.mark ? "max-w-full text-accent" : "max-w-full";
+            return <div class={cls}>{piece.text}</div>;
+          })}
         </div>
       ))}
     </div>

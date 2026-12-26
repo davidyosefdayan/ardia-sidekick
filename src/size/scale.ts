@@ -6,6 +6,7 @@ export const RULER = 64;
 // Ardia only tells a box's size when it changes, also to a plugin that was just updated and knows nothing yet. So each start brings a box of its own.
 export const BORN = `ruler ${Date.now()}`;
 let scale = 1;
+const sizedCache = new Map<string, string>();
 
 export const scaled = (): number => scale;
 
@@ -14,6 +15,7 @@ function take(next: number, redraw: () => void): boolean {
   const step = Math.round(next * 20) / 20;
   if (!(step >= 0.5 && step <= 3) || step === scale) return false;
   scale = step;
+  sizedCache.clear();
   redraw();
   return true;
 }
@@ -29,4 +31,12 @@ export async function recallScale(redraw: () => void): Promise<void> {
 }
 
 const PIXELS = /\[(-?[\d.]+)px\]/g;
-export const sized = (look: string): string => (scale === 1 ? look : look.replace(PIXELS, (_, size) => `[${Math.round(Number(size) * scale * 100) / 100}px]`));
+export function sized(look: string): string {
+  if (scale === 1 || !look.includes("px]")) return look;
+  let out = sizedCache.get(look);
+  if (out !== undefined) return out;
+  out = look.replace(PIXELS, (_, size) => `[${Math.round(Number(size) * scale * 100) / 100}px]`);
+  if (sizedCache.size >= 1024) sizedCache.clear();
+  sizedCache.set(look, out);
+  return out;
+}

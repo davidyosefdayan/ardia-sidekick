@@ -23,10 +23,14 @@ const command = (one: Props): Props =>
   Object.fromEntries(Object.entries(one).map(([name, value]) => [name, name === "points" ? (value as number[][]).map((point) => point.map(bigger)) : DRAWN.has(name) ? bigger(value) : value]));
 
 function grown(type: unknown, props: Props): Props {
+  const cls = typeof props.class === "string" ? sized(props.class) : props.class;
+  const nums = NUMBERS.get(type);
+  const hasCanvas = type === Canvas && Array.isArray(props.commands);
+  if (cls === props.class && !nums?.length && !hasCanvas) return props;
   const next = { ...props };
-  if (typeof props.class === "string") next.class = sized(props.class);
-  for (const name of NUMBERS.get(type) ?? []) if (name in props) next[name] = bigger(props[name]);
-  if (type === Canvas && Array.isArray(props.commands)) next.commands = props.commands.map(command);
+  if (cls !== props.class) next.class = cls;
+  if (nums?.length) for (const name of nums) if (name in props) next[name] = bigger(props[name]);
+  if (hasCanvas) next.commands = (props.commands as Props[]).map(command);
   return next;
 }
 

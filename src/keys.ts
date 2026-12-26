@@ -160,13 +160,45 @@ export type Piece = { text: string; picked: boolean; caret: boolean; mark?: bool
 
 export function rows(line: Line, marks: Mark[] = []): Piece[][] {
   const [from, to] = span(line);
+  const plain = from === to && marks.length === 0;
   const out: Piece[][] = [];
   let at = 0;
   for (const row of line.text.split("\n")) {
     const end = at + row.length;
+    if (plain && (line.caret < at || line.caret > end)) {
+      out.push(row ? [{ text: row, picked: false, caret: false }] : []);
+      at = end + 1;
+      continue;
+    }
     const pieces: Piece[] = [];
     let placed = false;
-    for (const word of row.match(/\s*\S+\s?|\s+/g) ?? []) {
+    const words = row.match(/\s*\S+\s?|\s+/g);
+    if (plain) {
+      if (words) {
+        for (let i = 0; i < words.length; i++) {
+          const word = words[i];
+          const start = at;
+          const stop = at + word.length;
+          if (!placed && line.caret >= start && line.caret < stop) {
+            if (line.caret === start) {
+              pieces.push({ text: "", picked: false, caret: true }, { text: word, picked: false, caret: false });
+            } else {
+              const split = line.caret - start;
+              pieces.push({ text: word.slice(0, split), picked: false, caret: false }, { text: "", picked: false, caret: true }, { text: word.slice(split), picked: false, caret: false });
+            }
+            placed = true;
+          } else {
+            pieces.push({ text: word, picked: false, caret: false });
+          }
+          at = stop;
+        }
+      }
+      if (!placed && line.caret === end) pieces.push({ text: "", picked: false, caret: true });
+      out.push(pieces);
+      at = end + 1;
+      continue;
+    }
+    for (const word of words ?? []) {
       let start = at;
       const stop = at + word.length;
       const cuts = [from, to, ...marks.flatMap((mark) => [mark.from, mark.to])].filter((cut) => cut > start && cut < stop).sort((a, b) => a - b);

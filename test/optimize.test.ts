@@ -294,6 +294,34 @@ await wait(80);
   G.__more = [normalTab];
 }
 
+// Rank 8a: rows() fast path, sized() cache invalidation, History grouping
+{
+  const { rows } = await import("../src/keys.ts");
+  const r = rows({ text: "first line here\nsecond word\nthird", caret: 19, anchor: 19 });
+  ok("rows() fast path preserves text and single caret mid-word", r.map((x) => x.map((p) => p.text).join("")).join("\n") === "first line here\nsecond word\nthird" && r.flat().filter((p) => p.caret).length === 1 && r[0].length === 1, r);
+
+  const { RULER, ruled, sized } = await import("../src/size/scale.ts");
+  ruled(RULER * 1.25, () => {});
+  const s125 = sized("w-[20px] px-[4px]");
+  ruled(RULER * 1.5, () => {});
+  const s150 = sized("w-[20px] px-[4px]");
+  ruled(RULER * 1.0, () => {});
+  ok("sized() cache invalidates cleanly when scale changes", s125 === "w-[25px] px-[5px]" && s150 === "w-[30px] px-[6px]", [s125, s150]);
+
+  const { History } = await import("../src/panel.tsx");
+  const now = Date.now();
+  const prevChats = state.chats;
+  state.chats = [
+    { id: "h-old", title: "OldChat", session: "", updatedAt: now - 15 * 86_400_000, messages: [] },
+    { id: "h-today", title: "TodayChat", session: "", updatedAt: now - 1000, messages: [] },
+    { id: "h-week", title: "WeekChat", session: "", updatedAt: now - 3 * 86_400_000, messages: [] },
+  ];
+  const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+  const hText = words(History({ now, ready: true }));
+  ok("History sorts and groups Today, Previous 7 days, and Older", hText.indexOf("Today") < hText.indexOf("TodayChat") && hText.indexOf("Previous 7 days") < hText.indexOf("WeekChat") && hText.indexOf("Older") < hText.indexOf("OldChat"), hText);
+  state.chats = prevChats;
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);
