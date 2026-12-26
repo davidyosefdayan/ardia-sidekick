@@ -33,37 +33,41 @@ function unitsIn(message: Message): Unit[] {
   return units;
 }
 
-function ends(): [Spot, Spot] | null {
+function ends(): { first: number; last: number; a: Spot; b: Spot } | null {
   if (!shown || !from || !to) return null;
-  const [one, other] = [place(from), place(to)];
+  const one = place(from);
+  const other = place(to);
   if (one < 0 || other < 0) return null;
-  return one < other || (one === other && from.at <= to.at) ? [from, to] : [to, from];
+  return one < other || (one === other && from.at <= to.at)
+    ? { first: one, last: other, a: from, b: to }
+    : { first: other, last: one, a: to, b: from };
 }
 
 export const isAwake = (owner: object): boolean => awake === owner;
 export const selecting = (): boolean => ends() !== null;
 
 export function rangeIn(owner: object): [from: number, to: number] | null {
+  if (!shown) return null;
   const range = ends();
   if (!range) return null;
-  const at = place({ owner, at: 0 });
-  const [first, last] = range.map(place);
-  if (at < first || at > last) return null;
-  return [at === first ? range[0].at : 0, at === last ? range[1].at : Infinity];
+  const at = state.current.messages.indexOf(owner as Message);
+  if (at < range.first || at > range.last) return null;
+  return [at === range.first ? range.a.at : 0, at === range.last ? range.b.at : Infinity];
 }
 
 export function selected(): string {
+  if (!shown) return "";
   const range = ends();
   if (!range) return "";
-  const [first, last] = range.map(place);
-  return state.current.messages
-    .slice(first, last + 1)
-    .map((message) => {
-      const [begin, end] = rangeIn(message)!;
-      return joined(unitsIn(message).slice(begin, end + 1));
-    })
-    .filter(Boolean)
-    .join("\n\n");
+  const out: string[] = [];
+  for (let at = range.first; at <= range.last; at++) {
+    const message = state.current.messages[at];
+    const begin = at === range.first ? range.a.at : 0;
+    const end = at === range.last ? range.b.at : Infinity;
+    const part = joined(unitsIn(message).slice(begin, end + 1));
+    if (part) out.push(part);
+  }
+  return out.join("\n\n");
 }
 
 export function unselect(): void {

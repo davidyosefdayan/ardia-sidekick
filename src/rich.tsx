@@ -51,6 +51,25 @@ function Word(props: { word: Piece[]; size: Size; ink: Ink; at: number; more: bo
       </div>
     );
   }
+  // Single-piece asleep formatted word (e.g. **bold**, *italic*, `code`, link) needs no outer flex wrapper.
+  if (props.word.length === 1 && !ink.awake && !ink.range && !SPACELESS.test(only.text)) {
+    const link = only.href && /^https?:\/\//i.test(only.href) ? only.href : null;
+    const look = [
+      "max-w-full",
+      only.bold ? "font-semibold" : "",
+      only.italic ? "italic" : "",
+      only.strike ? "line-through" : "",
+      only.code ? `px-[4px] rounded-[5px] bg-surface-hover ${props.size.code}` : "",
+      link ? "text-accent cursor-pointer" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return (
+      <div class={look} onClick={link ? () => void (free() && open(link).catch(() => {})) : undefined}>
+        {only.text}
+      </div>
+    );
+  }
   // Text without spaces is one word here, so it goes in small bits that can each start a new row.
   const spaceless = props.word.some((piece) => SPACELESS.test(piece.text));
   const bits = spaceless ? props.word.flatMap((piece) => (piece.text.match(BITS) ?? []).map((text) => ({ ...piece, text }))) : props.word;
@@ -118,8 +137,17 @@ function Code(props: { text: string; ink: Ink; from: number }) {
 
 // A wide table scrolls sideways by itself. Allowed both ways, or Ardia would turn a scroll down the chat into one to the side.
 function Table(props: { rows: Piece[][][]; size: Size; ink: Ink; from: number }) {
+  const needsIds = props.ink.awake || props.ink.range !== null;
   let next = props.from;
-  const starts = props.rows.map((row) => row.map((cell) => (next += parts(cell).length) - parts(cell).length));
+  const starts = needsIds
+    ? props.rows.map((row) =>
+        row.map((cell) => {
+          const start = next;
+          next += parts(cell).length;
+          return start;
+        }),
+      )
+    : null;
   return (
     <div class="w-full min-w-0 rounded-[10px] border border-border overflow-x-scroll overflow-y-scroll">
       <div class={`flex flex-col w-full ${props.rows[0].length > 3 ? `min-w-[${props.rows[0].length * 104}px]` : ""}`}>
@@ -127,7 +155,7 @@ function Table(props: { rows: Piece[][][]; size: Size; ink: Ink; from: number })
         <div key={index} class={`flex flex-row w-full min-w-0 ${index ? "border-t border-border" : "bg-subtle"}`}>
           {row.map((cell, at) => (
             <div key={at} class="flex-1 min-w-0 px-[10px] py-[6px]">
-              <Line pieces={cell} size={props.size} look={`${props.size.body} ${index ? "text-foreground" : "font-medium text-muted"}`} ink={props.ink} from={starts[index][at]} />
+              <Line pieces={cell} size={props.size} look={`${props.size.body} ${index ? "text-foreground" : "font-medium text-muted"}`} ink={props.ink} from={starts ? starts[index][at] : 0} />
             </div>
           ))}
         </div>
@@ -192,31 +220,60 @@ function BlockView(props: { block: Block; first: boolean; size: Size; ink: Ink; 
 // A message is read once, a piece at a time while it grows, and each of its blocks is drawn again only when something in it changes.
 // The drawer and the chat page draw at two sizes and can both be there, so each keeps its own.
 type Kept = { block: Block; from: number; to: number; look: string; view: unknown };
-type Read = { source: string; units: number; blocks: Kept[] };
-let kept = [new WeakMap<object, Read>(), new WeakMap<object, Read>()];
-let of: object[] = [];
+type Read = { source: string; units: number; blocks: Kept[]; hasCode: boolean; hasItems: boolean; viewLook: string; view: unknown };
+const kept = [new WeakMap<object, Read>(), new WeakMap<object, Read>()];
+const saidKept = [new WeakMap<object, { look: string; view: unknown }>(), new WeakMap<object, { look: string; view: unknown }>()];
+type ChatLike = { messages?: object[] };
+let of: ChatLike[] = [];
 
-// Only what is on screen is kept drawn, the drawer's chat and one on a page beside it. Drawings take far more memory than the words.
-export function keepOnly(chat: object): void {
-  if (of.includes(chat)) return;
-  kept = [new WeakMap(), new WeakMap()];
-  of = [chat, ...of].slice(0, 2);
+// Keep up to 3 active chats cached (drawer + normal chat page + private chat page) and evict only the oldest chat's messages.
+export function keepOnly(chat: ChatLike): void {
+  const at = of.indexOf(chat);
+  if (at >= 0) {
+    if (at > 0) {
+      of.splice(at, 1);
+      of.unshift(chat);
+    }
+    return;
+  }
+  of.unshift(chat);
+  while (of.length > 3) {
+    const gone = of.pop();
+    if (gone?.messages) {
+      for (const message of gone.messages) {
+        kept[0].delete(message);
+        kept[1].delete(message);
+        saidKept[0].delete(message);
+        saidKept[1].delete(message);
+      }
+    }
+  }
 }
 
 function readUp(owner: object, source: string, growing: boolean, big: boolean): Read {
   const had = kept[+big].get(owner);
-  const read = had && source.startsWith(had.source) ? had : { source: "", units: 0, blocks: [] };
+  if (had && !growing && had.source === source) return had;
+  const read = had && source.startsWith(had.source) ? had : { source: "", units: 0, blocks: [], hasCode: false, hasItems: false, viewLook: "", view: null };
   const done = read.source.length;
   const more = growing ? source.slice(done, done + stableLength(source.slice(done))) : source.slice(done);
-  for (const block of more ? blocks(more) : []) read.blocks.push({ block, from: read.units, to: (read.units += count(block)), look: "", view: null });
-  if (more) level(read.blocks.map((one) => one.block));
-  read.source += more;
-  kept[+big].set(owner, read);
+  if (more) {
+    let addedItem = false;
+    for (const block of blocks(more)) {
+      if (block.kind === "code") read.hasCode = true;
+      else if (block.kind === "item") addedItem = read.hasItems = true;
+      read.blocks.push({ block, from: read.units, to: (read.units += count(block)), look: "", view: null });
+    }
+    if (addedItem) level(read.blocks.map((one) => one.block));
+    read.source += more;
+    read.viewLook = "";
+    read.view = null;
+  }
+  if (read !== had) kept[+big].set(owner, read);
   return read;
 }
 
 function lookOf({ block, from, to }: Kept, { awake, range }: Ink): string {
-  const part = range && range[0] < to && range[1] >= from ? [Math.max(range[0], from), Math.min(range[1], to)] : "";
+  const part = range && range[0] < to && range[1] >= from ? `${Math.max(range[0], from)},${Math.min(range[1], to)}` : "";
   return `${scaled()} ${awake} ${range !== null} ${part} ${block.kind === "code" && copied === block.text} ${block.kind === "item" && block.digits}`;
 }
 
@@ -237,11 +294,31 @@ export function stableLength(source: string): number {
 
 export function Rich(props: { owner: object; source: string; growing: boolean; big?: boolean }) {
   const { owner, source, growing, big = false } = props;
-  const size = big ? BIG : SMALL;
   const ink = inkOf(owner);
   const read = readUp(owner, source, growing, big);
+  const complete = !growing && read.source.length === source.length;
+  if (complete) {
+    const msgLook = `${scaled()}|${ink.awake ? 1 : 0}|${ink.range ? `${ink.range[0]},${ink.range[1]}` : ""}|${read.hasCode ? copied : ""}`;
+    if (read.viewLook === msgLook) return read.view as never;
+    const size = big ? BIG : SMALL;
+    const view = (block: Block, at: number, from: number) => <BlockView key={at} block={block} first={at === 0} size={size} ink={ink} from={from} />;
+    const built = (
+      <div class="flex flex-col w-full min-w-0">
+        {read.blocks.map((one, at) => {
+          const look = lookOf(one, ink);
+          if (one.look !== look) Object.assign(one, { look, view: view(one.block, at, one.from) });
+          return one.view as never;
+        })}
+      </div>
+    );
+    read.viewLook = msgLook;
+    read.view = built;
+    return built;
+  }
+  const size = big ? BIG : SMALL;
   const view = (block: Block, at: number, from: number) => <BlockView key={at} block={block} first={at === 0} size={size} ink={ink} from={from} />;
   let next = read.units;
+  const tail = read.source.length < source.length ? blocks(source.slice(read.source.length)) : null;
   return (
     <div class="flex flex-col w-full min-w-0">
       {read.blocks.map((one, at) => {
@@ -249,29 +326,45 @@ export function Rich(props: { owner: object; source: string; growing: boolean; b
         if (one.look !== look) Object.assign(one, { look, view: view(one.block, at, one.from) });
         return one.view as never;
       })}
-      {blocks(source.slice(read.source.length)).map((block, at) => {
-        const from = next;
-        next += count(block);
-        return view(block, read.blocks.length + at, from);
-      })}
+      {tail
+        ? tail.map((block, at) => {
+            const from = next;
+            next += count(block);
+            return view(block, read.blocks.length + at, from);
+          })
+        : null}
     </div>
   );
 }
 
 // Your own message, just as you wrote it.
 export function Said(props: { owner: object; text: string; big?: boolean }) {
+  const big = props.big === true;
   const ink = inkOf(props.owner);
-  const size = props.big ? BIG : SMALL;
-  if (props.text.length > HUGE) return <div class={`w-full min-w-0 ${size.body} text-foreground`} {...sleeps(ink)}><Word word={rowPieces(props.text)} size={size} ink={ink} at={0} more={false} /></div>;
-  let next = 0;
-  return (
-    <div class="flex flex-col w-full min-w-0">
-      {props.text.split("\n").map((row, index) => {
-        const pieces = rowPieces(row);
-        const from = next;
-        if (ink.awake || ink.range) next += parts(pieces).length;
-        return row.trim() ? <Line key={index} pieces={pieces} size={props.big ? BIG : SMALL} look="text-foreground" ink={ink} from={from} /> : <div key={index}> </div>;
-      })}
-    </div>
-  );
+  const look = `${props.text}|${scaled()}|${ink.awake ? 1 : 0}|${ink.range ? `${ink.range[0]},${ink.range[1]}` : ""}`;
+  const cached = saidKept[+big].get(props.owner);
+  if (cached && cached.look === look) return cached.view as never;
+  const size = big ? BIG : SMALL;
+  let built: unknown;
+  if (props.text.length > HUGE) {
+    built = (
+      <div class={`w-full min-w-0 ${size.body} text-foreground`} {...sleeps(ink)}>
+        <Word word={rowPieces(props.text)} size={size} ink={ink} at={0} more={false} />
+      </div>
+    );
+  } else {
+    let next = 0;
+    built = (
+      <div class="flex flex-col w-full min-w-0">
+        {props.text.split("\n").map((row, index) => {
+          const pieces = rowPieces(row);
+          const from = next;
+          if (ink.awake || ink.range) next += parts(pieces).length;
+          return row.trim() ? <Line key={index} pieces={pieces} size={size} look="text-foreground" ink={ink} from={from} /> : <div key={index}> </div>;
+        })}
+      </div>
+    );
+  }
+  saidKept[+big].set(props.owner, { look, view: built });
+  return built as never;
 }

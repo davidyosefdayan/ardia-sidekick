@@ -322,6 +322,29 @@ await wait(80);
   state.chats = prevChats;
 }
 
+// Rank 8b: keepOnly supports 3 simultaneous chats without thrashing; Rich/Said reuse views
+{
+  const { Rich, Said, keepOnly } = await import("../src/rich.tsx");
+  const m1 = { role: "assistant", text: "Hello **world** and `code`." };
+  const m2 = { role: "assistant", text: "Second *chat* message." };
+  const m3 = { role: "assistant", text: "Third [link](https://example.com/)." };
+  const c1 = { messages: [m1] }, c2 = { messages: [m2] }, c3 = { messages: [m3] };
+  keepOnly(c1);
+  const v1a = Rich({ owner: m1, source: m1.text, growing: false });
+  keepOnly(c2);
+  Rich({ owner: m2, source: m2.text, growing: false });
+  keepOnly(c3);
+  Rich({ owner: m3, source: m3.text, growing: false });
+  keepOnly(c1);
+  const v1b = Rich({ owner: m1, source: m1.text, growing: false });
+  ok("keepOnly keeps 3 active chats cached without thrashing", v1a === v1b);
+
+  const u1 = { role: "user", text: "my question" };
+  const s1a = Said({ owner: u1, text: u1.text });
+  const s1b = Said({ owner: u1, text: u1.text });
+  ok("Said reuses cached view when text and selection are unchanged", s1a === s1b);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);
