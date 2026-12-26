@@ -1,6 +1,7 @@
 // A private window beside a normal one: its own drawer, its own chats, and nothing left once it is closed.
 // Ardia draws the drawer once for all windows, for the one in front. Chat pages are two: one for normal windows and one for private ones.
 import { readFileSync } from "node:fs";
+import { savedChats } from "./saved.ts";
 const G = globalThis as any;
 let bad = 0;
 const ok = (name: string, yes: boolean, seen: unknown = "") => {
@@ -107,10 +108,10 @@ await to(secret);
 ok("the private chat is still there", state.current === quiet && drawer().includes("A private answer."), drawer());
 say({ type: "result", result: "At 9:00." }, open);
 await wait(700);
-ok("a normal answer is kept and saved", JSON.parse(G.__kv.chats).find((one: any) => one.id === "old0")?.messages.at(-1)?.text === "At 9:00.");
+ok("a normal answer is kept and saved", savedChats(G.__kv).find((one: any) => one.id === "old0")?.messages.at(-1)?.text === "At 9:00.");
 ok("Claude Code's own record of it stays", !G.__removed.some((path: string) => path.includes("11111111-2222")), G.__removed);
 ok("and doesn't show up in the private window", !drawer().includes("At 9:00."), drawer());
-ok("private chats push no saved ones out", JSON.parse(G.__kv.chats).length === 100, JSON.parse(G.__kv.chats).length);
+ok("private chats push no saved ones out", savedChats(G.__kv).length === 100, savedChats(G.__kv).length);
 ok("nothing private is written down", !/private question|private answer|clinic/i.test(disk()));
 await commandE();
 ok("closing the private drawer leaves the normal one alone", !state.open && JSON.parse(G.__kv.open) === true);
@@ -157,7 +158,7 @@ await shut("secret", site);
 await wait(100);
 ok("closing the last one drops them all", !state.chats.some((one) => one.private) && !state.current.private, state.chats.filter((one) => one.private));
 ok("and stops what was still being answered", killed.includes(busy) && !state.runs.size, [busy, killed]);
-ok("the saved ones are all there", state.chats.length === 100 && JSON.parse(G.__kv.chats).length === 100, state.chats.length);
+ok("the saved ones are all there", state.chats.length === 100 && savedChats(G.__kv).length === 100, state.chats.length);
 const next = tab("later", "dark", "https://bank.example/", "Bank");
 G.__more = [site, next];
 await to(next);

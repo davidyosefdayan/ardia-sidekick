@@ -1,5 +1,6 @@
 // The row under your messages, changing a message, and branches. The views are really drawn here and their buttons really pressed.
 import { readFileSync } from "node:fs";
+import { savedChats } from "./saved.ts";
 const G = globalThis as any;
 {
   const native = new Proxy({}, { get: () => () => 0 });
@@ -107,7 +108,7 @@ link("Ferry (Branch 1)").$h.click({});
 link("Ferry").$h.click({});
 ok("the link goes back", state.current === home);
 await wait(400);
-const kept = JSON.parse(G.__kv.chats) as any[];
+const kept = savedChats(G.__kv);
 ok("branches are saved", kept.length === 3 && kept.find((other) => other.id === one.id)?.from.title === "Ferry", kept.map((other) => other.title));
 
 // Changing a message
@@ -174,7 +175,7 @@ await running;
 state.current.private = true;
 button("arrow.triangle.branch", 0).$h.click({});
 await wait(400);
-ok("a branch of a private chat is private too", state.current.private === true && !G.__kv.chats.includes(state.current.id));
+ok("a branch of a private chat is private too", state.current.private === true && !JSON.stringify(G.__kv).includes(state.current.id));
 chat.openChat(one);
 chat.deleteChat(home);
 ok("a deleted chat is named without a link", /Branched from\s+Ferry/.test(words(draw())) && !link("Ferry"));

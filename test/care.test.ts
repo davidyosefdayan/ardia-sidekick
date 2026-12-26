@@ -1,5 +1,5 @@
 // The bugs found in the big check, each with its own test. Claude is played by a stand-in here.
-import { ending, press } from "../src/keys.ts"; import { inWords } from "../src/claude.ts";
+import { ending, press } from "../src/keys.ts"; import { inWords } from "../src/claude.ts"; import { chatWriteCount, savedChats } from "./saved.ts";
 const G = globalThis as any, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)); let bad = 0; const ok = (n: string, y: boolean, x: unknown = "") => { if (!y) bad++; console.log(y ? "pass" : "FAIL", n, y ? "" : JSON.stringify(x)); };
 const old = { id: "old", title: "Old one", session: "", updatedAt: 1, messages: [{ role: "user", text: "x", at: 1 }, { role: "assistant", text: "y", at: 1, endedAt: 2 }] }; Object.assign((G.__kv ??= {}), { open: "true", chats: JSON.stringify([old]) });
 const got: { id: number; text: string }[] = [], starts: string[][] = [], live = new Set<number>(); let last = 0;
@@ -9,10 +9,10 @@ const answer = (text: string, id = last) => { say(id, { type: "stream_event", ev
 G.__getslow = 250; G.__tab = { id: "1", url: "https://example.com/", title: "Ferry times", favicon: null, private: false, loading: false };
 const chat = await import("../src/chat.ts"), s = chat.state; await import("../src/main.ts"); const { hearKey, escape, openMenu, choices } = await import("../src/typing.tsx");
 const key = (k: string, m = "") => ({ key: k, keyChar: k.length === 1 ? k : null, held: false, modifiers: { shift: m.includes("s"), control: m.includes("c"), alt: m.includes("a"), platform: m.includes("p") } }); const typed = (t: string) => { for (const c of t) hearKey(key(c === " " ? " " : c) as any); };
-const saved = () => JSON.parse(G.__kv.chats) as any[]; const reply = () => s.current.messages.at(-1)!;
+const saved = () => savedChats(G.__kv); const reply = () => s.current.messages.at(-1)!;
 // Saving
 await wait(20); void chat.send("first question before anything was read"); await wait(120); ok("a question before the old chats are read overwrites nothing", saved().length === 1 && saved()[0].id === "old", saved()); await wait(500); ok("afterwards both are there", saved().length === 2, saved().map((c) => c.title)); G.__getslow = 0;
-ok("the page goes along", got[0]?.text.includes("7:40 AM"), got); answer("One."); await wait(400); const n = G.__sets.chats; void chat.send("again"); await wait(60); answer("Two."); await wait(500); ok("a whole answer is saved once or twice, not on every step", G.__sets.chats - n <= 2, G.__sets.chats - n);
+ok("the page goes along", got[0]?.text.includes("7:40 AM"), got); answer("One."); await wait(400); const n = chatWriteCount(G.__sets); void chat.send("again"); await wait(60); answer("Two."); await wait(500); ok("a whole answer is saved once or twice, not on every step", chatWriteCount(G.__sets) - n <= 2, chatWriteCount(G.__sets) - n);
 ok("a page that didn't change isn't sent twice", got[1].text.includes("hasn't changed"), got[1]);
 // What Claude has really seen
 void chat.newChat(); void chat.send("stop me"); chat.stop(); await wait(60); const before = got.length; void chat.send("and now?"); await wait(80); ok("after a stop the page is sent again", got[before]?.text.includes("7:40 AM"), got.slice(before)); breaks("API Error: 529 overloaded_error"); await wait(40);

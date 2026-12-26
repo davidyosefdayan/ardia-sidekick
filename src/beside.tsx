@@ -30,7 +30,7 @@ export const besides = (chat: Chat): boolean => state.side && room.wide && tabsO
 export function remember(chat: Chat, id: string): void {
   if (chat.beside?.includes(id)) return;
   chat.beside = [...(chat.beside ?? []), id];
-  save();
+  save(chat);
   soon();
 }
 
@@ -64,7 +64,7 @@ export async function changeBeside(chat: Chat, number: number, url: string): Pro
   if (!id) return "";
   chat.beside = (chat.beside ?? []).map((one) => (one === old.id ? id : one));
   loading.add(id);
-  save();
+  save(chat);
   await close(old.id).catch(() => {});
   soon();
   return id;

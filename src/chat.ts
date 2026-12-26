@@ -410,13 +410,109 @@ function light(message: Message): Message {
   return { ...message, page: message.page && lighter(message.page), tabs: message.tabs?.map(lighter) };
 }
 
-// Several changes in a row are written once. Nothing is written before the old chats were read, or they would be lost.
-export function save(): void {
+const INDEX_KEY = "chats_index";
+const chatKey = (id: string): string => `chat:${id}`;
+type ChatIndex = { v: 2; ids: string[] };
+
+const dirtyIds = new Set<string>();
+const savedStamps = new Map<string, string>();
+let savedIds: string[] = [];
+let savedIdsKey = "";
+let hasLegacy = false;
+let saveChain: Promise<void> = Promise.resolve();
+let started = false;
+
+function stamp(chat: Chat): string {
+  const last = chat.messages.at(-1);
+  return `${chat.updatedAt}\0${chat.title}\0${chat.named ? 1 : 0}\0${chat.session}\0${chat.by ?? ""}\0${chat.seen ?? ""}\0${chat.from?.at ?? ""}\0${chat.pick?.provider ?? ""}:${chat.pick?.model ?? ""}:${chat.pick?.effort ?? ""}\0${chat.room?.used ?? 0}:${chat.room?.max ?? 0}:${chat.room?.compact ?? 0}\0${chat.beside?.join(",") ?? ""}\0${chat.messages.length}\0${last?.text.length ?? 0}\0${last?.endedAt ?? 0}\0${last?.steps?.length ?? 0}\0${last?.error ? 1 : 0}\0${last?.stopped ? 1 : 0}\0${last?.problem?.length ?? 0}\0${last?.waited ?? 0}`;
+}
+
+async function writeChat(chat: Chat): Promise<boolean> {
+  const heavy = chat.messages.some((message) => (message.page?.favicon && message.page.favicon.length > 4096) || message.tabs?.some((tab) => tab.favicon && tab.favicon.length > 4096));
+  const body = heavy ? { ...chat, messages: chat.messages.map(light) } : chat;
+  const key = chatKey(chat.id);
+  try {
+    await set(key, body);
+    return true;
+  } catch {
+    try {
+      await set(key, JSON.parse(JSON.stringify(body), (_, value) => (typeof value === "string" ? whole(value) : value)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function flushSave(): Promise<void> {
+  const saved = state.chats.filter((chat) => !chat.private);
+  const ids = saved.map((chat) => chat.id);
+  const idSet = new Set(ids);
+  const idsKey = ids.join("\0");
+  const toWrite: { chat: Chat; snap: string }[] = [];
+  for (const chat of saved) {
+    const snap = stamp(chat);
+    if (dirtyIds.has(chat.id) || savedStamps.get(chat.id) !== snap) toWrite.push({ chat, snap });
+  }
+  dirtyIds.clear();
+  const removed = savedIds.filter((id) => !idSet.has(id));
+  const indexChanged = hasLegacy || idsKey !== savedIdsKey;
+  if (!toWrite.length && !indexChanged && !removed.length) return;
+
+  // Write changed chat bodies before the index so a crash mid-save never leaves dangling IDs.
+  let allOk = true;
+  if (toWrite.length) {
+    const results = await Promise.all(
+      toWrite.map(async ({ chat, snap }) => {
+        const ok = await writeChat(chat);
+        if (ok) savedStamps.set(chat.id, snap);
+        else dirtyIds.add(chat.id);
+        return ok;
+      }),
+    );
+    allOk = results.every(Boolean);
+  }
+
+  if (indexChanged && allOk) {
+    const index: ChatIndex = { v: 2, ids };
+    await set(INDEX_KEY, index).then(
+      () => {
+        savedIds = ids;
+        savedIdsKey = idsKey;
+      },
+      () => {},
+    );
+  }
+
+  if (removed.length && savedIdsKey === idsKey) {
+    await Promise.all(
+      removed.map((id) => {
+        savedStamps.delete(id);
+        return set(chatKey(id), null).catch(() => {});
+      }),
+    );
+  }
+
+  if (hasLegacy && allOk && savedIdsKey === idsKey) {
+    await set("chats", null).then(
+      () => {
+        hasLegacy = false;
+      },
+      () => {},
+    );
+  }
+}
+
+// Several changes in a row are written once, per changed chat. Nothing is written before old chats are read, or they would be lost.
+export function save(chat?: Chat): void {
   if (!state.loaded) return;
+  if (chat) {
+    if (chat.private) return;
+    dirtyIds.add(chat.id);
+  }
   state.saving ??= after(SAVE, () => {
     state.saving = null;
-    const chats = state.chats.filter((chat) => !chat.private).map((chat) => ({ ...chat, messages: chat.messages.map(light) }));
-    set("chats", chats).catch(() => set("chats", JSON.parse(JSON.stringify(chats), (_, value) => (typeof value === "string" ? whole(value) : value))).catch(() => {}));
+    saveChain = saveChain.then(flushSave).catch(() => {});
   });
 }
 
@@ -428,7 +524,7 @@ function pickIn(value: unknown): Choice | null {
 export function choose(next: { provider?: Id; model?: string; effort?: string }): void {
   change({ ...next, menu: null });
   state.current.pick = state.last = using();
-  if (state.current.messages.length) save();
+  if (state.current.messages.length) save(state.current);
   keepChoices();
 }
 
@@ -488,7 +584,7 @@ export function deleteChat(chat: Chat): void {
   state.forget?.(chat);
   const next = state.current === chat ? { ...unedited(state), current: blank(chat.private), opened: {}, shown: SHOWN } : {};
   change({ ...next, chats: state.chats.filter((other) => other.id !== chat.id), sure: "" });
-  save();
+  if (!chat.private) save();
   erase(chat);
 }
 
@@ -524,7 +620,7 @@ function tick(): void {
     let seconds = 0;
     state.ticker ??= every(1000, () => {
       soon();
-      if (++seconds % 10 === 0) save();
+      if (++seconds % 10 === 0 && [...state.runs.values()].some((run) => !run.chat.private)) save();
     });
   }
 }
@@ -628,7 +724,7 @@ function end(run: Run): void {
     if (!run.helper.dead) rest(run.helper);
   }
   tick();
-  save();
+  save(run.chat);
   follow(run.chat);
 }
 
@@ -827,7 +923,7 @@ function told(helper: Helper, id: string, data: unknown): void {
     learn("claude", claudeModels(fields(data).models));
   } else if (id === ASK.room) {
     chat.room = roomOf(data) ?? chat.room;
-    if (!helper.run && state.chats.includes(chat)) save();
+    if (!helper.run && state.chats.includes(chat)) save(chat);
     if (state.limits) checked();
   } else if (id === ASK.limits) {
     if (data) state.limits = limitsOf(data);
@@ -839,7 +935,7 @@ function told(helper: Helper, id: string, data: unknown): void {
     if (typeof title !== "string" || !title.trim()) return nameChat(helper);
     Object.assign(chat, { title: title.replace(/\s+/g, " ").trim(), named: true });
     chat.title = cut(chat.title, 80);
-    save();
+    save(chat);
     state.tabName = nameOfTab();
     state.nameTabs?.();
   } else return;
@@ -876,7 +972,7 @@ function take(helper: Helper, line: string): void {
     }
     if (event.kind === "session" && event.id !== helper.chat.session) {
       helper.chat.session = event.id;
-      if (helper.run) save();
+      if (helper.run) save(helper.chat);
     }
     const run = helper.run;
     if (!run || run.stopped) {
@@ -992,7 +1088,7 @@ async function ask(text: string, along: Asked): Promise<void> {
   chat.updatedAt = now;
   // Nothing asked in a private window is written down, here or by Claude Code.
   if (hidden()) chat.private = true;
-  const asked: Message = { role: "user", text, at: now, page, highlight, tabs: added.map(({ url, title, favicon, name }) => ({ url, title, favicon, name })) };
+  const asked: Message = { role: "user", text, at: now, page: page && lighter(page), highlight, tabs: added.map(({ url, title, favicon, name }) => lighter({ url, title, favicon, name })) };
   sent.set(asked, along);
   chat.messages.push(asked);
   const reply: Message = { role: "assistant", text: "", at: now, steps: [] };
@@ -1029,7 +1125,7 @@ async function ask(text: string, along: Asked): Promise<void> {
   Object.assign(state, { stick: true, scroll: state.scroll + 1 });
   redraw();
   tick();
-  save();
+  save(chat);
   await go(run);
 }
 
@@ -1064,8 +1160,9 @@ function branchOf(chat: Chat, most: number): Chat {
 export function branch(message: Message): void {
   const at = state.current.messages.indexOf(message);
   if (at < 0) return;
-  openChat(branchOf(state.current, at + 1));
-  save();
+  const made = branchOf(state.current, at + 1);
+  openChat(made);
+  save(made);
 }
 
 export const originOf = (chat: Chat): Chat | undefined => chatsHere().find((other) => other.id === chat.from?.id);
@@ -1115,12 +1212,14 @@ export function retry(): void {
   void ask(asked.text, again);
 }
 
+function isChat(chat: unknown): chat is Chat {
+  if (chat === null || typeof chat !== "object") return false;
+  const one = chat as Partial<Chat>;
+  return typeof one.id === "string" && typeof one.title === "string" && Array.isArray(one.messages) && one.messages.every((message: unknown) => typeof fields(message).text === "string");
+}
+
 function known(value: unknown): Chat[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (chat): chat is Chat =>
-      chat !== null && typeof chat === "object" && typeof chat.id === "string" && typeof chat.title === "string" && Array.isArray(chat.messages) && chat.messages.every((message: unknown) => typeof fields(message).text === "string"),
-  );
+  return Array.isArray(value) ? value.filter(isChat) : [];
 }
 
 function onTab(next: Tab): void {
@@ -1138,57 +1237,95 @@ function onTab(next: Tab): void {
   if (next.url !== before.url || next.title !== before.title || next.favicon !== before.favicon) soon();
 }
 
-async function stored(): Promise<unknown> {
+function indexIds(value: unknown): string[] | null {
+  const data = fields(value);
+  return data.v === 2 && Array.isArray(data.ids) ? data.ids.filter((id): id is string => typeof id === "string") : null;
+}
+
+async function stored(): Promise<Chat[]> {
+  savedStamps.clear();
+  dirtyIds.clear();
+  savedIds = [];
+  savedIdsKey = "";
+  hasLegacy = false;
   for (let tries = 0; tries < 5; tries++) {
     try {
-      const chats = await get("chats");
+      const [indexRaw, legacyRaw] = await Promise.all([get(INDEX_KEY), get("chats")]);
+      const ids = indexIds(indexRaw);
+      const legacy = known(legacyRaw);
+      hasLegacy = legacyRaw !== null && legacyRaw !== undefined;
+      if (ids) {
+        const legacyById = new Map(legacy.map((chat) => [chat.id, chat]));
+        const loaded = await Promise.all(ids.map((id) => get(chatKey(id)).catch(() => null)));
+        const out: Chat[] = [];
+        for (let at = 0; at < ids.length; at++) {
+          const item = loaded[at];
+          if (isChat(item)) {
+            out.push(item);
+            savedStamps.set(item.id, stamp(item));
+          } else {
+            const rescued = legacyById.get(ids[at]);
+            if (rescued) {
+              out.push(rescued);
+              dirtyIds.add(rescued.id);
+            }
+          }
+        }
+        savedIds = ids;
+        savedIdsKey = ids.join("\0");
+        state.loaded = true;
+        return out;
+      }
       state.loaded = true;
-      return chats;
+      return legacy;
     } catch {
       await nap(400);
     }
   }
-  return null;
+  return [];
 }
 
 export async function start(): Promise<void> {
   state.tab = active();
-  pages.start((highlight) => {
-    if (!highlight && !state.highlight) return;
-    state.highlight = highlight;
-    if (!highlight) state.dropped = "";
-    soon();
-  });
-  const look = (tab: Tab) => {
-    paged = null;
-    if (tab && onChatPage(tab)) soon();
-  };
-  for (const event of [activeChanged, updated]) event.on(look);
-  closed.on(() => void (paged = null));
-  activeChanged.on(onTab);
-  updated.on((next: Tab) => {
-    if (next && next.id === state.tab?.id) onTab(next);
-  });
-  output.on((event: Output) => {
-    const helper = helperOf(event.id);
-    if (helper) hear(helper, event);
-    else if (state.launching) state.early.push({ output: event });
-  });
-  exit.on((event: Exited) => {
-    const helper = helperOf(event.id);
-    if (helper) gone(helper, event);
-    else if (state.launching) state.early.push({ exit: event });
-  });
-  void recallLook(redraw);
-  void recallScale(redraw);
-  themeChanged.on(() => {
-    redraw();
-    void askLook(redraw);
-  });
-  startBeside();
-  state.keepChoices = keepChoices;
+  if (!started) {
+    started = true;
+    pages.start((highlight) => {
+      if (!highlight && !state.highlight) return;
+      state.highlight = highlight;
+      if (!highlight) state.dropped = "";
+      soon();
+    });
+    const look = (tab: Tab) => {
+      paged = null;
+      if (tab && onChatPage(tab)) soon();
+    };
+    for (const event of [activeChanged, updated]) event.on(look);
+    closed.on(() => void (paged = null));
+    activeChanged.on(onTab);
+    updated.on((next: Tab) => {
+      if (next && next.id === state.tab?.id) onTab(next);
+    });
+    output.on((event: Output) => {
+      const helper = helperOf(event.id);
+      if (helper) hear(helper, event);
+      else if (state.launching) state.early.push({ output: event });
+    });
+    exit.on((event: Exited) => {
+      const helper = helperOf(event.id);
+      if (helper) gone(helper, event);
+      else if (state.launching) state.early.push({ exit: event });
+    });
+    void recallLook(redraw);
+    void recallScale(redraw);
+    themeChanged.on(() => {
+      redraw();
+      void askLook(redraw);
+    });
+    startBeside();
+    state.keepChoices = keepChoices;
+  }
   const [chats, choices] = await Promise.all([stored(), get("choices").catch(() => null), recall()]);
-  const saved = known(chats).filter((chat) => !state.chats.some((other) => other.id === chat.id));
+  const saved = chats.filter((chat) => !state.chats.some((other) => other.id === chat.id));
   for (const chat of saved) {
     for (const message of chat.messages) {
       if (message.role !== "assistant" || message.endedAt) continue;
@@ -1197,7 +1334,7 @@ export async function start(): Promise<void> {
     }
   }
   const early = state.chats.length > 0;
-  state.chats = [...state.chats, ...saved];
+  state.chats = fewer([...state.chats, ...saved]);
   if (early) save();
   const kept = fields(choices);
   state.side = kept.side !== false;

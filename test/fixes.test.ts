@@ -45,6 +45,7 @@ const { blocks } = await import("../src/markdown.ts");
 const { HUGE, messageUnits } = await import("../src/units.ts");
 const { grown, press } = await import("../src/keys.ts");
 const { box, freshChat, wrote } = await import("../src/typing.tsx");
+const { savedChats } = await import("./saved.ts");
 await wait(80);
 
 // Files on the Mac stay there
@@ -83,8 +84,8 @@ ok("by a Claude Code that writes nothing down", live.get(last)?.includes("--no-s
 ok("its tab gets no title from it", chat.nameOfTab() === "Chat");
 say({ type: "result", result: "Fine." });
 await wait(1200);
-const kept = JSON.parse(G.__kv.chats);
-ok("and the chat from before stays as it was, on the disk too", kept.find((one: any) => one.id === "old")?.messages.length === 2 && !G.__kv.chats.includes("something private") && !G.__removed.length, [kept, G.__removed]);
+const kept = savedChats(G.__kv);
+ok("and the chat from before stays as it was, on the disk too", kept.find((one: any) => one.id === "old")?.messages.length === 2 && !JSON.stringify(G.__kv).includes("something private") && !G.__removed.length, [kept, G.__removed]);
 G.__tab = site;
 host.activeChanged.emit(site);
 await wait(30);

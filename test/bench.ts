@@ -473,11 +473,16 @@ async function flushSave(): Promise<{ ms: number; bytes: number; calls: number; 
   if (captured) {
     const t0 = performance.now();
     (captured as () => void)();
-    await Promise.resolve();
+    for (let tick = 0; tick < 20; tick++) await Promise.resolve();
     ms = performance.now() - t0;
   }
   return { ms, bytes: benchMetrics.bytesWritten, calls: totalHostCalls(), callsDetail: summarizeCalls() };
 }
+
+// Warmup once (runs one-time v1->v2 migration when legacy storage is present)
+state.chats[0].title = "Migrated title";
+state.chats[0].updatedAt = Date.now();
+await flushSave();
 
 const saveTimes: number[] = [];
 let saveLast = { ms: 0, bytes: 0, calls: 0, callsDetail: "" };

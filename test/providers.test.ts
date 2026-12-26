@@ -1,5 +1,5 @@
 // Codex and Antigravity as stand-ins that check everything sent to them against the published formats.
-import { readFileSync } from "node:fs"; import * as host from "./host.ts";
+import { readFileSync } from "node:fs"; import * as host from "./host.ts"; import { savedChats } from "./saved.ts";
 const G = globalThis as any; G.__quiet = true; let bad = 0; const ok = (n: string, v: boolean, x: unknown = "") => { if (!v) bad++; console.log(v ? "pass" : "FAIL", n, v ? "" : JSON.stringify(x)?.slice(0, 700)); }; const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DOCS = process.env.SCHEMAS + "/"; const load = (f: string) => JSON.parse(readFileSync(DOCS + f, "utf8"));
 function fits(root: any, sch: any, v: any, at = ""): string[] {
@@ -94,7 +94,7 @@ G.__tab = { ...host.active(), private: false }; s.tab = G.__tab; const P = (mode
 chat.newChat(); chat.choose(P("sonnet")); chat.newChat(); ok("without a default a new chat has the last one used", is() === "claude sonnet medium", is());
 chat.setUsual(P("opus", "high")); ok("a default is there at once in an empty chat", is() === "claude opus high", is()); chat.choose(P("haiku", "low")); await chat.send("one"); await quiet(); const first = s.current; chat.newChat(); ok("a new chat starts with the default, whatever was used last", is() === "claude opus high", is());
 await chat.send("two"); await quiet(); const second = s.current; chat.openChat(first); ok("going back to a chat brings back its model", is() === "claude haiku low", is()); chat.setUsual(P("fable")); ok("a new default leaves a running chat alone", is() === "claude haiku low", is()); chat.openChat(second); ok("and the other one too", is() === "claude opus high", is());
-await wait(300); const wrote: any = await host.get("choices"), chats: any = await host.get("chats"); ok("both are remembered", wrote.usual.model === "fable" && wrote.model === "haiku" && chats.find((c: any) => c.id === first.id).pick.model === "haiku", wrote);
+await wait(300); const wrote: any = await host.get("choices"), chats: any = savedChats(G.__kv); ok("both are remembered", wrote.usual.model === "fable" && wrote.model === "haiku" && chats.find((c: any) => c.id === first.id).pick.model === "haiku", wrote);
 acc.flip("claude", s.models.claude.find((m: any) => m.id === "fable")); chat.newChat(); ok("a default that is hidden is no default anymore", s.usual === null && is() === "claude haiku low", [s.usual, is()]); acc.flip("claude", s.models.claude.find((m: any) => m.id === "fable"));
 chat.setUsual(P("gemini-4-neon", "high", "antigravity")); ok("another company's model can be the default", s.provider === "antigravity", is()); s.tab = { ...G.__tab, private: true }; chat.newChat(); ok("but not in a private window", s.provider === "claude", is()); s.tab = G.__tab; chat.setUsual(null); chat.newChat(); chat.choose(P("gpt-6.1-sol", "medium", "codex"));
 // Choosing what the menu shows
