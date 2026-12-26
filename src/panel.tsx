@@ -366,9 +366,9 @@ export function Talk(props: { chat: Chat; live: boolean; now: number; big?: bool
   let from = to;
   for (let letters = 0; from > 0 && to - from < state.shown; from--) if ((letters += chat.messages[from - 1].text.length) > MOST_SHOWN && from < to) break;
   const full = from > 0 && to - from < state.shown;
-  const turn = (to: number, shown: number) => {
+  const turn = (to: number, shown: number, stick = false) => {
     part = { of: chat.messages, many: chat.messages.length, to };
-    change({ shown, stick: false, scroll: state.scroll + 1 });
+    change({ shown, stick, scroll: state.scroll + 1 });
   };
   if (state.stick) state.over = false;
   return (
@@ -388,7 +388,7 @@ export function Talk(props: { chat: Chat; live: boolean; now: number; big?: bool
           <div class="flex flex-row justify-center pb-[18px]">
             <div
               class={`px-[10px] py-[4px] rounded-[8px] text-[12px] leading-[16px] text-muted ${lit("cursor-pointer hover:bg-surface-hover")}`}
-              onClick={clear(live, () => (full ? turn(from + 1, state.shown) : change({ shown: state.shown + SHOWN * 2, stick: false })))}
+              onClick={clear(live, () => (full ? turn(Math.min(from + 1, to - 1), state.shown) : change({ shown: state.shown + SHOWN * 2, stick: false })))}
             >
               Show earlier messages
             </div>
@@ -414,7 +414,7 @@ export function Talk(props: { chat: Chat; live: boolean; now: number; big?: bool
         })}
         {to < chat.messages.length ? (
           <div class="flex flex-row justify-center pt-[18px]">
-            <div class={`px-[10px] py-[4px] rounded-[8px] text-[12px] leading-[16px] text-muted ${lit("cursor-pointer hover:bg-surface-hover")}`} onClick={clear(live, () => turn(chat.messages.length, SHOWN))}>
+            <div class={`px-[10px] py-[4px] rounded-[8px] text-[12px] leading-[16px] text-muted ${lit("cursor-pointer hover:bg-surface-hover")}`} onClick={clear(live, () => turn(chat.messages.length, SHOWN, true))}>
               Back to the latest
             </div>
           </div>
@@ -427,7 +427,7 @@ export function Talk(props: { chat: Chat; live: boolean; now: number; big?: bool
         <div
           class={`relative size-[30px] rounded-full shadow-md ${lit("cursor-pointer")}`}
           onHover={(event: { hovered: boolean }) => (state.over = state.aimed = event.hovered)}
-          onClick={live ? () => change({ stick: true, scroll: state.scroll + 1 }) : undefined}
+          onClick={live ? () => (to < chat.messages.length ? turn(chat.messages.length, SHOWN, true) : change({ stick: true, scroll: state.scroll + 1 })) : undefined}
         >
           <Surface kind="menu" radius={15} />
           <div class="absolute inset-0 flex items-center justify-center rounded-full border border-border">

@@ -561,6 +561,111 @@ await wait(80);
   ok("around() guards empty units and out-of-bounds index", aroundSafe);
 }
 
+// Rank 12: sitAt restores draft/editing/stick even for same chat, preserves stick=false without bumping scroll, preserves settings; Talk floating down arrow returns from earlier chunk
+{
+  const { Talk } = await import("../src/panel.tsx");
+  const findClick = (node: any, pred: (n: any) => boolean): (() => void) | null => {
+    if (!node || typeof node !== "object") return null;
+    if (pred(node) && typeof node.$h?.click === "function") return node.$h.click;
+    for (const c of node.$c ?? []) {
+      const got = findClick(c, pred);
+      if (got) return got;
+    }
+    return null;
+  };
+  const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+
+  // 12a: Switching between two places holding the same chat must restore each place's own draft and stick
+  const sharedChat: any = { id: "sit-shared", title: "Shared", session: "", updatedAt: Date.now(), messages: [{ role: "user", text: "hi", at: 1 }, { role: "assistant", text: "hey", at: 2, endedAt: 3 }] };
+  const otherChat: any = { id: "sit-other", title: "Other", session: "", updatedAt: Date.now(), messages: [{ role: "user", text: "yo", at: 4 }, { role: "assistant", text: "sup", at: 5, endedAt: 6 }] };
+  state.chats = [sharedChat, otherChat];
+  const chatTab1 = { ...normalTab, id: "sit-ct1", url: chat.CHAT_PAGE, active: true };
+  const chatTab2 = { ...normalTab, id: "sit-ct2", url: chat.CHAT_PAGE, active: false };
+  G.__more = [normalTab, chatTab1, chatTab2];
+
+  // Put sharedChat in drawer with draft "drawer draft" and stick=false
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(20);
+  state.open = true;
+  chat.openChat(sharedChat);
+  chat.type("drawer draft");
+  state.stick = false;
+
+  // Switch to chatTab1, open the SAME sharedChat with a different draft "tab1 draft" and stick=true
+  G.__tab = chatTab1;
+  host.activeChanged.emit(chatTab1);
+  await wait(20);
+  chat.openChat(sharedChat);
+  chat.type("tab1 draft");
+  state.stick = true;
+
+  // Switch back to normalTab (drawer): must restore "drawer draft" and stick=false even though mine.chat === state.current
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(20);
+  ok("sitAt restores draft and stick even when both places show the same chat", state.draft === "drawer draft" && state.stick === false, [state.draft, state.stick]);
+
+  // 12b: Switching from chatTab1 (otherChat, stick=false) to chatTab2 and back to chatTab1 must keep stick=false and NOT bump scroll
+  G.__tab = chatTab1;
+  host.activeChanged.emit(chatTab1);
+  await wait(20);
+  chat.openChat(otherChat);
+  state.stick = false;
+  G.__tab = chatTab2;
+  host.activeChanged.emit(chatTab2);
+  await wait(20);
+  chat.openChat(sharedChat);
+  const scrollBefore = state.scroll;
+  G.__tab = chatTab1;
+  host.activeChanged.emit(chatTab1);
+  await wait(20);
+  ok("sitAt restores stick=false without bumping scrollNonce when returning to scrolled-up chat tab", state.current === otherChat && state.stick === false && state.scroll === scrollBefore, [state.current.id, state.stick, state.scroll, scrollBefore]);
+
+  // 12c: Switching back to a tab that had Settings open keeps Settings open even when switching chats
+  state.settings = true;
+  G.__tab = chatTab2;
+  host.activeChanged.emit(chatTab2);
+  await wait(20);
+  G.__tab = chatTab1;
+  host.activeChanged.emit(chatTab1);
+  await wait(20);
+  ok("returning to a tab that had Settings open keeps Settings open", state.settings === true, state.settings);
+  state.settings = false;
+
+  // Reset tab
+  G.__more = [normalTab];
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(20);
+
+  // 12d: Clicking floating down arrow in Talk while viewing an earlier chunk returns to the latest messages
+  const bigChunk = "x".repeat(35_000);
+  const hugeChat: any = {
+    id: "talk-huge",
+    title: "Huge",
+    session: "",
+    updatedAt: Date.now(),
+    messages: [
+      { role: "user", text: `EARLIER_MSG ${bigChunk}`, at: 1 },
+      { role: "assistant", text: `MID_MSG ${bigChunk}`, at: 2, endedAt: 3 },
+      { role: "user", text: `LATEST_MSG ${bigChunk}`, at: 4 },
+    ],
+  };
+  state.shown = 30;
+  state.stick = true;
+  state.menu = null;
+  const v1 = Talk({ chat: hugeChat, live: true, now: Date.now() });
+  const showEarlier = findClick(v1, (n) => words(n).trim() === "Show earlier messages");
+  showEarlier?.();
+  const v2 = Talk({ chat: hugeChat, live: true, now: Date.now() });
+  const hasBack = words(v2).includes("Back to the latest") && !words(v2).includes("LATEST_MSG");
+  const downArrow = findClick(v2, (n) => JSON.stringify(n).includes("arrow.down"));
+  downArrow?.();
+  const v3 = Talk({ chat: hugeChat, live: true, now: Date.now() });
+  ok("Show earlier messages advances even with 1-message pages, and floating down arrow returns to latest", hasBack && words(v3).includes("LATEST_MSG") && !words(v3).includes("Back to the latest") && state.stick === true, [hasBack, words(v3).includes("LATEST_MSG"), words(v3).includes("Back to the latest"), state.stick]);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

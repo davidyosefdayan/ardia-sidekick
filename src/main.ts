@@ -6,7 +6,7 @@ import { activate, active, activeChanged, close, closed, list, navigate, open, u
 import { checkAll, greetNewcomer } from "./accounts";
 import { after, nap } from "./after";
 import { refresh } from "./beside";
-import { blank, change, chatPage, drawerFits, dropPrivate, hidden, nameOfTab, newChat, onChatPage, onNewTab, openChat, ours, redraw, setOpen, start, state, stop, unedited } from "./chat";
+import { SHOWN, blank, change, chatPage, drawerFits, dropPrivate, hidden, nameOfTab, newChat, onChatPage, onNewTab, openChat, ours, redraw, setOpen, start, state, stop, unedited } from "./chat";
 import type { Desk, Tab } from "./chat";
 import { nameTab } from "./drive";
 import { askLook } from "./look";
@@ -47,9 +47,25 @@ const chatIn = (tab: string): Desk["chat"] | undefined => (tab === last ? state.
 
 function sitAt(place: string, from: Map<string, Desk> = desks): void {
   const mine = from.get(place);
-  if (!mine || mine.chat === state.current) return;
-  openChat(mine.chat);
-  change({ draft: mine.draft, added: mine.added, editing: mine.editing });
+  if (!mine) return;
+  if (mine.chat === state.current) {
+    if (mine.draft !== state.draft || mine.added !== state.added || mine.editing !== state.editing || mine.stick !== state.stick) {
+      change({ draft: mine.draft, added: mine.added, editing: mine.editing, stick: mine.stick });
+    }
+    return;
+  }
+  change({
+    current: mine.chat,
+    draft: mine.draft,
+    added: mine.added,
+    editing: mine.editing,
+    menu: null,
+    stick: mine.stick,
+    scroll: mine.stick ? state.scroll + 1 : state.scroll,
+    opened: {},
+    shown: SHOWN,
+    under: 0,
+  });
 }
 
 // From a normal window to a private one, or back. Nothing comes along.
