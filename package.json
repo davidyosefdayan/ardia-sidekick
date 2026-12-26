@@ -1,0 +1,17 @@
+{
+  "name": "ardia-sidekick",
+  "version": "1.3.0",
+  "private": true,
+  "description": "A side chat for the Ardia browser, answered by your own Claude Code",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node test/run.mjs",
+    "test:live": "node test/run.mjs --live"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

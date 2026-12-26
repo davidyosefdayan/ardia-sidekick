@@ -1,0 +1,1 @@
+export const calls: any[] = ((globalThis as any).__calls ??= []); export const call = async (m: string, p: any) => { calls.push([m, p]); if ((globalThis as any).__nobrowser) throw new Error("off"); return {}; };

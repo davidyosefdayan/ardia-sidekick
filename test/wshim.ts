@@ -1,0 +1,1 @@
+const w = (n: string) => (p: any) => (globalThis as any).__ui.widget(n, p); export const Animated = w("Animated"), Favicon = w("Favicon"), Icon = w("Icon"), NativeSlot = w("NativeSlot"), ScrollView = w("ScrollView"), TextInput = w("TextInput"), Markdown = w("Markdown"), LiquidGlass = w("LiquidGlass"), Modal = w("Modal"), TabRow = w("TabRow"), Canvas = w("Canvas");

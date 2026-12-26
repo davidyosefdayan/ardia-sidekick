@@ -1,0 +1,47 @@
+{
+  "manifest": 3,
+  "id": "ardia-sidekick",
+  "name": "Sidekick for Ardia",
+  "version": "1.3.0",
+  "description": "Chat about the page you are on with your own Claude Code. It sees the page and the text you highlight. Command E opens and closes it. Codex and Antigravity are experimental.",
+  "main": "src/main.ts",
+  "capabilities": {
+    "process": [
+      "claude",
+      "codex",
+      "agy",
+      "ardia"
+    ],
+    "fs": true,
+    "storage": true,
+    "theme": true,
+    "tabs": true,
+    "clipboard": true,
+    "shortcuts": true,
+    "chrome": true,
+    "uiOverrides": true,
+    "cdp": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "ardia-sidekick.toggle",
+        "title": "Open or Close Sidekick"
+      },
+      {
+        "id": "ardia-sidekick.new",
+        "title": "New Sidekick Chat"
+      },
+      {
+        "id": "ardia-sidekick.stop",
+        "title": "Stop Sidekick"
+      }
+    ],
+    "shortcuts": [
+      {
+        "command": "ardia-sidekick.toggle",
+        "keys": "mod-e"
+      }
+    ]
+  }
+}

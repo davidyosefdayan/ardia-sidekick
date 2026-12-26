@@ -1,0 +1,25 @@
+Sidekick for Ardia
+Copyright 2026 the Sidekick for Ardia authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This plugin started as a changed copy of "OpenCode Side Chat" (extras/plugins/opencode-sidechat) from the Ardia
+browser, version 0.2.53:
+  Ardia, Copyright 2026 Mantra Patel, Apache License 2.0
+  https://github.com/ardia-browser/ardia
+Nearly every file has been changed or written anew since: Claude Code, Codex and Antigravity answer instead of OpenCode,
+and the chat page, the settings and the page tools were added.
+
+Also from Ardia, under the same license:
+- src/logo.ts, src/intro.ts and src/look.ts follow Ardia's own drawing of its start page logo, light and theme colours.
+- src/form.tsx follows the sizes of Ardia's own settings.
+- src/logos.ts: the Claude and OpenAI marks are the files Ardia ships.
+- test/ardia-ui-runtime.js is Ardia's view runtime, unchanged except for its placeholders, used only by the tests.
+
+test/schemas holds the published message formats of the Codex app server (openai/codex) and of the Agent Client
+Protocol (agentclientprotocol.com), both under the Apache License 2.0. They are used only by the tests.
+
+Sidekick for Ardia is an independent project. It isn't made, endorsed or sponsored by the makers of Ardia, Anthropic, OpenAI
+or Google. Ardia, Claude, Claude Code, Codex and Antigravity are names of their owners, used here only to say what this
+plugin works with. The marks in src/logos.ts are trademarks of Anthropic, OpenAI and Google. They are not covered by this
+license, and are shown only beside the name of the provider they stand for.

@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf8><title>Friends feed</title><style>body{font:16px sans-serif;margin:0 auto;width:600px}.post{height:320px;border:1px solid #ccc;margin:12px 0;padding:12px}#win{position:fixed;top:60px;left:100px;width:420px;height:300px;overflow:auto;background:#fff;border:2px solid #333;display:none}#win p{height:60px}li{padding:8px;border:1px solid #aaa;list-style:none;width:200px}</style>
+<h1>Friends feed</h1><a href="t2.html">Page two</a> <button id=open onclick="win.style.display='block'">Comments</button><label><input type=checkbox id=tick>Hide ads</label>
+<label>Password <input type=password id=pw value=SEKRET1234></label><select id=size aria-label=Size><option>Small<option>Large</select><div id=dbl role=button tabindex=0 style="width:120px;padding:8px;background:#eee">Photo tile</div>
+<div onmouseenter="tip.hidden=false" id=hov style="width:120px;padding:8px;background:#ddd">Hover me</div><div id=tip hidden>Secret tip shown</div>
+<ul id=list><li draggable=true>First</li><li draggable=true>Second</li><li draggable=true>Third</li></ul>
+<div id=win role=dialog aria-label=Comments><b>Comments</b></div><div id=feed></div>
+<script>const log=[];let n=0;const names=["Ana","Ben","Carlo","Dina","Eli"];
+function more(){for(let i=0;i<4&&n<24;i++){n++;const d=document.createElement('div');d.className='post';d.innerHTML='<b>'+names[n%5]+'</b><p>Post number '+n+(n===17?': we adopted a turtle called Pickles!':': nothing special today.')+'</p>';feed.append(d)}}more();
+addEventListener('scroll',()=>{if(innerHeight+scrollY>document.documentElement.scrollHeight-400)setTimeout(more,120)});
+for(let i=1;i<=30;i++)win.insertAdjacentHTML('beforeend','<p>Comment '+i+(i===28?' says the party starts at 6 PM':'')+'</p>');
+dbl.ondblclick=()=>log.push('dbl');addEventListener('keydown',e=>{log.push('key:'+e.key);if(e.key==='Escape')win.style.display='none'});tick.onchange=()=>log.push('tick:'+tick.checked);size.onchange=()=>log.push('size:'+size.value);
+let held;list.ondragstart=e=>{held=e.target};list.ondragover=e=>e.preventDefault();list.ondrop=e=>{e.preventDefault();const t=e.target.closest('li');if(t&&held!==t){t.after(held);log.push('drag')}};</script>

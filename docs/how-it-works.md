@@ -1,0 +1,130 @@
+# How Sidekick for Ardia works
+
+A chat with your own Claude Code beside the page, in Ardia's look. Codex and Antigravity can answer in it too.
+
+- On a website, Cmd+E opens and closes it beside the page. Drag its left edge to resize it.
+- On Ardia's start page, Cmd+E swaps the address box for Claude's own box, and the chat then fills the page. Cmd+E again
+  goes back to the address box. The arrows button beside the page opens the same chat on its own page.
+  - Going back swaps the tab for a new start page in the same place: Ardia doesn't carry out a plugin's change of address
+    in a tab that has already loaded something. Closed chat pages can show up in Ardia's recently closed tabs.
+  - Once a chat has started, the page is a column of 832 points and a flat reply box as wide as the text.
+  - The chat's tab carries the chat's title, or "Chat" before the first message, through the `ardia` command's rename (`src/drive.ts`).
+    A name you give the tab yourself wins. Never draw over Ardia's tab rows: an earlier version did, and clicks in all of
+    Ardia stopped working after that tab was dragged (likely cause, never proven).
+  - `src/logo.ts` draws Ardia's own logo above the box.
+- One drawer and one chat follow you to every tab. The drawer hides on a new tab and on the chat's own page.
+- Pointing at a message of yours shows its time, copy and edit. Editing puts it in the reply box. The last question is asked
+  again in its place, and Claude's memory of the old one is dropped. An earlier one goes on in a branch, so nothing is lost.
+- The branch button under an answer makes a new chat with everything up to there (`branchOf` in `src/chat.ts`), named
+  "… (Branch 1)". Its first question carries what was said so far, up to 40,000 characters, but not the pages read back then.
+- Ardia drops clicks and hovers that arrive while a view is being redrawn. While the pointer is on a button or a menu is open,
+  a running answer is drawn 4 times a second instead of 30 (`steady` in `src/panel.tsx`), so Stop works at the first click.
+- Type @ to add an open tab: arrows choose, Return adds (Ardia keeps Tab for itself), Escape closes the list (`src/mention.ts`). Up to 4 tabs.
+- Claude can open a website in a new tab or switch to an open one, and carries on there. A site you name yourself opens at
+  once; any other address is shown to you first. Ardia's blue ring marks a tab only while Claude opens, clicks or types in
+  it, and goes away when the answer ends. Reading a page never shows it. The ring, the tab's name and
+  Ardia's own page commands use the `ardia` command; without it the rest of the chat works the same.
+- Asked for several tabs, or to gather something from a few sites, Claude opens them in the background and the chat stays
+  in front. On the chat's own page they show as cards on the right: click one to go there, its X closes it. The list button
+  at the top right hides and shows the column (shown unless you hide it, and that is remembered). `src/beside.tsx`; up to
+  8 at a time, and one question lists every address you didn't name yourself. Claude can also change and close these tabs,
+  never your own; closing asks first unless you said to close. A changed tab is a new tab in the old one's place and number.
+  It scrolls, reads and looks at its own tabs by their numbers, all in one go and in the background, whichever tab you have in
+  front (`inTabs` in `src/act.ts`). They are held live meanwhile, so feeds keep loading.
+- Moving to another tab never stops an answer. A site it still has to open then opens in the background, and nothing is
+  pulled in front of you. Only clicking and typing wait until you're on that tab. A card's picture is a small one Ardia takes
+  of that tab, never of the tab in front, and it stays on this Mac.
+- Ardia's page commands (`src/suite.ts`): scrolling, reading through a long feed, hovering, links, tables and forms run without a question.
+  Keys, double-clicks, dragging, choosing, ticking, and going back or reloading show the Allow card first, unless you asked to go back or reload.
+  Scripts, cookies, saved logins, storage, network traffic, uploads and downloads are off. What's in private boxes is blanked out of every answer,
+  what is typed in any box is left out of the lists of buttons and boxes, and no picture is taken while a private box in view has something in it.
+- A new tab always starts a new chat. Each chat tab keeps its own chat, and so does the drawer.
+- Claude Code makes the titles: from the question, or from the answer too when the question is only a few words. Chats from
+  before this keep their first question as title until their next message.
+- The ring in the reply box shows how full the chat is. Click it for the tokens used, when Claude Code shortens the chat by
+  itself, and how much is left of your plan's 5-hour and weekly limits. All of it comes from Claude Code (`src/usage.ts`).
+  - The box copies Ardia's start page (v0.2.53): its sizes and places.
+    `src/intro.ts` plays Ardia's new tab entrance: a light runs around the box and the logo
+    rises into place. Coming from the start page, the logo stays where it is and only hops a little.
+  - `src/look.ts` asks the `ardia` command for the browser theme's colour, the glass tint, Glass or Classic, and where the address
+    bar is, because Ardia doesn't tell plugins. Without that command it goes by Ardia's defaults: the plum theme on plain glass,
+    with the bar above the page.
+- Everything that floats is made of one part, `src/surface.tsx`. In Glass it is Ardia's own `LiquidGlass`, with a light wash of the
+  theme's colour when Ardia tints its glass, because a plugin's glass comes without that tint. In Classic it is Ardia's panel colour.
+- `src/size` makes the chat follow Ardia's Interface size. Ardia scales its own icons but not what a plugin draws, so a hidden icon
+  serves as the ruler, and every length goes through `src/size/jsx-runtime.ts` (the first line of each view asks for it).
+- Text can be selected by dragging, by two clicks (a word) or three (a paragraph), and copied with Cmd+C. Ardia has no selectable text
+  for plugins, so `src/select.ts` does it word by word: `src/units.ts` says what a word is and how it is copied.
+- Settings (`src/settings.tsx`): the gear at the bottom right of the chat's start page, the gear at the top of a chat page and of the drawer,
+  or "Configure models" at the bottom of the model menu. It shows which accounts are signed in, how much of each plan is left, the
+  default model for new chats, and which models the menu has.
+  - It is built from Ardia's own settings parts (`src/form.tsx`): same sizes, and its colours come from the browser theme.
+  - An email address is a smudge until you click it, and again the next time. The smudge is drawn from the length alone (`src/smudge.ts`).
+  - What is left of the Claude plan is read by a short run of Claude Code that starts no chat and keeps no record.
+  - Every chat keeps its own model. A new one starts with the default, or with the last one used when there is none.
+- Three can answer (`src/providers.ts`), each through its own program on this Mac and its own sign-in (`src/accounts.ts`). This
+  plugin sees no password or key, and writes down only which ones are signed in and their models.
+  - Claude Code (`src/claude.ts`). Its own list fills the menu, so new models appear by themselves.
+  - Codex, through `codex app-server` (`src/codex.ts`). It gets the same page tools as Claude, each click still asked first. Its
+    shell, file tools, plugins and own MCP servers are off, and anything else it asks to do is declined.
+  - Antigravity, through `agy acp` (`src/antigravity.ts`), the way Google's terms allow: its program runs unchanged and signs in by
+    itself. It answers about pages but can't use the page tools. It runs in its own sandbox, every permission it asks for is
+    refused, and an answer is stopped as soon as it runs a command or changes a file. Not in private windows: it always keeps a record.
+  - Changing who answers in the middle of a chat sends the chat so far along with the next question.
+  - Codex's page tools (`dynamicTools`) are still marked experimental by OpenAI, so a later Codex can change them.
+- While it's open it sees the page in front and the text you highlight there. Nothing is sent to Claude
+  until you send a message, and only while the page card is attached (its X detaches it).
+- It can also look at a picture of the part of the page you see. That happens when your question is about something
+  visual, or when Claude needs it to answer. One is taken when you ask, so Claude can still look if you switch tabs. It
+  goes to Claude only if it's needed, and is dropped when the answer is done.
+- A question stays with the tab you asked it on, so you can switch tabs while Claude answers. Clicking and typing there
+  waits until you're back on that tab.
+- When you ask it to do something on the page, Claude can click, type, choose from a dropdown and press Return.
+  Each one waits for your Allow. The card shows the button's or box's own name on the page and the exact text.
+  - Nothing happens if the page, the button or the tab changed while you decided.
+  - It never fills in password, code, card, bank or ID boxes, or file pickers. That is checked in the code.
+  - It can't act on other tabs, inside embedded frames, or on private, file and internal pages.
+- Claude can also search the web. It can't change files.
+- Claude keeps running for 3 minutes after your last message so the next answer starts sooner, then quits.
+- The last 100 chats are kept in Ardia's plugin storage on this Mac. The bin in the chat list deletes one for good, with
+  Claude Code's own copy of it.
+- Private windows are a side of their own (`hidden()`, `ours()` and `chatsHere()` in `src/chat.ts`, `cross()` in `src/main.ts`). Their
+  chats, drafts, list and open or closed drawer are never seen in normal windows, or the other way round. Nothing of them is written
+  down, by Claude Code neither, and `sweep()` drops it all with the last private window.
+- Escape closes a menu, then stops the answer. After a click into the drawer's box, Escape goes to Ardia's own text field and never gets here. Up in an empty box brings back your last question. Cmd+Z undoes typing.
+- `src/after.ts`: start every timer through it. Ardia drops a timer together with the view whose click or key began it.
+- `src/text.ts`: cut every text through it. Half an emoji breaks the view and the saving.
+- Two chat tabs side by side in a split show the same chat, the one in front: Ardia draws that page once for both. That's why private
+  windows have a page of their own, `ardia-sidekick/private`.
+- Ardia also draws the drawer once for all windows, and always as the window in front has it. A normal window and a private one next to
+  each other show the same drawer until you click the other one. `registerSlot` takes no `key` for docks, so it can't be told apart there.
+
+`src/page.ts` connects to the page, `src/hands.ts` finds and presses things on it, `src/act.ts` asks you first,
+`src/prompt.ts` holds what the AI is told, `src/claude.ts` the tools and limits, `src/chat.ts` runs the chats.
+
+The panel is drawn over Ardia's empty dock (`src/ears.tsx`). In `src/panel.tsx` the dock is clipped to its left edge:
+if it reaches under the panel, it takes the keyboard on every click and the message box can't be typed in.
+
+Ardia after 0.2.53 has a button of its own that hides the right side, and then draws no plugin there. `src/main.ts` opens that
+side again with `openDock`, which came with the same versions, when you ask for the drawer. Pressing Cmd+E on a drawer that
+Ardia has hidden brings it back: `state.drawn` says when the drawer was last really drawn.
+
+`src/programs.ts` starts every program. Ardia reads your PATH only when it starts, so the usual install folders are tried too.
+A newcomer without Claude Code, or not signed in, sees that and a Set Up button before asking anything (`Missing` in `src/panel.tsx`).
+
+`src/logos.ts` holds the providers' own marks. They stand only beside a provider's name, never as this plugin's own icon.
+
+`src/full.tsx` is the full-page chat. `src/ears.tsx` hears the keyboard after Cmd+E, because Ardia can't put the cursor in
+a plugin's box: `src/typing.tsx` draws what you type and `src/keys.ts` works out what each key does.
+
+## Checking a new version of Ardia
+
+1. `npm run check` and `npm test`.
+2. `ardia plugins check <the full path of this folder>` says whether the manifest still fits.
+3. In that Ardia: Cmd+E on a website opens, takes typing at once and closes. Cmd+E on a new tab swaps the address box, and the
+   logo and box stay exactly where they were. Drag a chat tab, then click around. Ask it to open a site and to click something.
+4. If that Ardia has a button for the right side: hide the drawer with it, then Cmd+E has to bring it back.
+5. Switch the theme colour, the glass tint, Glass and Classic, and the Interface size, and move the address bar in Ardia's settings.
+   Then compare a new tab with the chat page again. Drag over an answer to select some of it.
+
+Step 4 has only been tried with a stand-in so far: Ardia 0.2.53 has no such button.
