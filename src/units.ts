@@ -39,8 +39,9 @@ export const joined = (units: Unit[]): string => units.map((unit, at) => (at ? u
 
 // The paragraph, list row or table cell around one unit.
 export function around(units: Unit[], at: number): [from: number, to: number] {
-  let from = at;
-  let to = at;
+  if (!units.length) return [0, 0];
+  let from = Math.max(0, Math.min(at, units.length - 1));
+  let to = from;
   while (from > 0 && units[from].before === " ") from -= 1;
   while (units[to + 1]?.before === " ") to += 1;
   return [from, to];

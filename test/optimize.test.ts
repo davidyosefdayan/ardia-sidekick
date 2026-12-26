@@ -440,6 +440,127 @@ await wait(80);
   state.setup = prevSetup;
 }
 
+// Rank 11: multi-line CJK paste focus, Escape state cleanup & added tabs, edit Up-arrow, Tabs menu >9 tabs, New Chat error action, around() bounds
+{
+  const { escape, hearKey, leaveKeys, wrote } = await import("../src/typing.tsx");
+  const { Tabs, Talk } = await import("../src/panel.tsx");
+  const { leave, openSettings } = await import("../src/settings.tsx");
+  const { around } = await import("../src/units.ts");
+  const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+
+  // 11-pre: openSettings() takes keys when !state.keys so Escape works immediately
+  leaveKeys();
+  openSettings();
+  ok("openSettings() takes keys so Escape closes Settings from drawer", state.settings === true && state.keys === true, [state.settings, state.keys]);
+  leave();
+  leaveKeys();
+
+  // 11a: pasting multi-line CJK into drawer TextInput must take keys because TextInput unmounts on "\n"
+  leaveKeys();
+  state.draft = "";
+  state.menu = null;
+  state.settings = false;
+  wrote("あ\nい");
+  ok("pasting multi-line CJK in drawer takes keys so keyboard doesn't go dead", state.keys === true && state.line.text === "あ\nい", [state.keys, state.line]);
+  state.draft = "";
+  leaveKeys();
+
+  // 11b: Escape while settings is open must clear setup, bare (unsmudged email), and picking
+  state.settings = true;
+  state.setup = "claude";
+  state.bare = "claude";
+  state.picking = "model";
+  escape();
+  ok("Escape from settings clears setup, bare, and picking", !state.settings && state.setup === null && state.bare === null && state.picking === null, [state.settings, state.setup, state.bare, state.picking]);
+
+  // 11c: Escape on empty chat page with attached tabs must not leave the chat page
+  const cTab = { ...normalTab, id: "chat-esc-added", url: chat.CHAT_PAGE, active: true };
+  G.__more = [normalTab, cTab];
+  G.__tab = cTab;
+  host.activeChanged.emit(cTab);
+  await wait(30);
+  chat.newChat();
+  state.draft = "";
+  state.added = [{ id: "t1", url: "https://example.com/", title: "Example", favicon: null }];
+  let leftPage = false;
+  const origLeavePage = state.leavePage;
+  state.leavePage = () => {
+    leftPage = true;
+  };
+  escape();
+  ok("Escape on new chat page with attached tabs stays on page", !leftPage, leftPage);
+  state.leavePage = origLeavePage;
+  state.added = [];
+
+  // 11d: leave() on chat page clears picking and restores keyboard focus
+  leaveKeys();
+  state.settings = true;
+  state.picking = "effort";
+  leave();
+  ok("leave() on chat page clears picking and restores keys", !state.settings && state.picking === null && state.keys === true, [state.settings, state.picking, state.keys]);
+  G.__more = [normalTab];
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(30);
+
+  // 11e: Up arrow in empty edit box must not replace it with the last user message
+  chat.newChat();
+  const m1: any = { role: "user", text: "first question", at: 1 };
+  const m2: any = { role: "user", text: "second question", at: 2 };
+  state.current.messages.push(m1, m2);
+  chat.edit(m1);
+  state.keys = true;
+  state.draft = "";
+  state.line = { text: "", caret: 0, anchor: 0 };
+  hearKey({ key: "up", keyChar: null, held: false, modifiers: { shift: false, control: false, alt: false, platform: false } });
+  ok("Up arrow in cleared edit box does not load last chat message", state.draft === "", state.draft);
+  chat.leaveEdit();
+
+  // 11f: Tabs menu shows all added tabs even when they are outside the top 9 most recent
+  const manyTabs = Array.from({ length: 14 }, (_, i) => ({
+    id: `tab-${i}`,
+    url: `https://site${i}.example/`,
+    title: `Site ${i}`,
+    favicon: null,
+    private: false,
+    loading: false,
+    active: false,
+    windowId: "w1",
+    lastActiveAt: 1000 - i,
+  }));
+  G.__more = [normalTab, ...manyTabs];
+  state.added = [manyTabs[10], manyTabs[11], manyTabs[12], manyTabs[13]].map((t) => ({ id: t.id, url: t.url, title: t.title, favicon: null }));
+  const tabsText = words(Tabs({ ready: true }));
+  ok("Tabs menu lists all 4 added tabs even when outside top 9 most recent", tabsText.includes("Site 10") && tabsText.includes("Site 13") && !tabsText.includes("No web pages open"), tabsText.slice(0, 300));
+  state.added = [];
+  G.__more = [normalTab];
+
+  // 11g: Reply error with "Start a new" offers a New Chat action next to Try Again
+  const errChat: any = {
+    id: "err-new-chat",
+    title: "Long",
+    session: "",
+    updatedAt: Date.now(),
+    messages: [
+      { role: "user", text: "hi", at: 10 },
+      { role: "assistant", text: "", at: 11, endedAt: 12, error: true, problem: "This chat got too long for Claude. Start a new one and ask again." },
+    ],
+  };
+  const talkText = words(Talk({ chat: errChat, live: true, now: Date.now() }));
+  ok("Reply error with 'Start a new' shows New Chat action", talkText.includes("Try Again") && talkText.includes("New Chat"), talkText.slice(0, 300));
+
+  // 11h: around() handles empty units and out-of-bounds index without throwing
+  let aroundSafe = false;
+  try {
+    const a = around([], 0);
+    const b = around([{ text: "hi", before: "" }], 5);
+    aroundSafe = a[0] === 0 && a[1] === 0 && b[0] === 0 && b[1] === 0;
+  } catch {
+    aroundSafe = false;
+  }
+  ok("around() guards empty units and out-of-bounds index", aroundSafe);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

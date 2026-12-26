@@ -5,7 +5,7 @@ import { writeText } from "ardia/clipboard";
 import { question } from "./act";
 import { after } from "./after";
 import { dark as isDark } from "./look";
-import { menuModels, setUp, showSettings } from "./accounts";
+import { menuModels } from "./accounts";
 import { PushButton, onInk } from "./form";
 import { MAX_ADDED, SHOWN, asking, attached, branch, busy, change, chatsHere, choose, deleteChat, dropHighlight, edit, effortNow, highlighted, leaveEdit, limitsNow, modelNow, openChat, openTabs, originOf, ours, pageOf, redraw, retry, send, showUsage, state, sticks, stop, toggleTab, usePage } from "./chat";
 import type { Added, Chat, Desk, Message } from "./chat";
@@ -17,7 +17,7 @@ import type { Id } from "./providers";
 import { Rich, Said, keepOnly } from "./rich";
 import { pointer } from "./select";
 import { Surface } from "./surface";
-import { Back, Mark, Settings } from "./settings";
+import { Back, Mark, Settings, openSettings, openSetup } from "./settings";
 import { BORN, RULER, ruled, scaled } from "./size/scale";
 import { cut } from "./text";
 import { clock, day, span } from "./time";
@@ -299,13 +299,18 @@ function Reply(props: { message: Message; id: string; last: boolean; live: boole
               <div class="flex flex-col flex-1 min-w-0 gap-[6px] text-[13px] leading-[19px] text-foreground">
                 <div>{problem}</div>
                 {last ? (
-                  <div class="flex flex-row">
+                  <div class="flex flex-row flex-wrap gap-y-[4px]">
                     <div class={`font-medium text-accent ${lit("cursor-pointer hover:opacity-80")}`} onClick={clear(live, retry)}>
                       Try Again
                     </div>
                     {/Settings|signed in|couldn't find/.test(problem) ? (
-                      <div class={`ml-[14px] font-medium text-accent ${lit("cursor-pointer hover:opacity-80")}`} onClick={clear(live, showSettings)}>
+                      <div class={`ml-[14px] font-medium text-accent ${lit("cursor-pointer hover:opacity-80")}`} onClick={clear(live, openSettings)}>
                         Open Settings
+                      </div>
+                    ) : null}
+                    {/Start a new/.test(problem) ? (
+                      <div class={`ml-[14px] font-medium text-accent ${lit("cursor-pointer hover:opacity-80")}`} onClick={clear(live, freshChat)}>
+                        New Chat
                       </div>
                     ) : null}
                   </div>
@@ -645,7 +650,7 @@ export function Models(props: { ready: boolean; class?: string }) {
     </div>
   ));
   const levels = efforts.length > 1 ? thinking(efforts) : null;
-  const foot = <Row index={add(showSettings)} icon="gearshape" label="Configure models" picked={false} onPress={showSettings} />;
+  const foot = <Row index={add(openSettings)} icon="gearshape" label="Configure models" picked={false} onPress={openSettings} />;
   return (
     <Sheet ready={props.ready} tall foot={[levels, foot]} class={props.class ?? "bottom-[54px] right-[18px] w-[200px]"}>
       {lists}
@@ -657,7 +662,9 @@ export function Tabs(props: { ready: boolean; class?: string }) {
   choices.list = [];
   const page = pageOf(state.tab);
   const full = state.added.length >= MAX_ADDED;
-  const tabs = openTabs().filter((tab) => !full || state.added.some((other) => other.id === tab.id));
+  const recent = openTabs();
+  const extra = state.added.filter((tab) => !recent.some((other) => other.id === tab.id));
+  const tabs = full ? state.added : [...recent, ...extra];
   const row = (of: Page, picked: boolean, pick: () => void) => <Row key={`${choices.list.length}`} index={add(pick)} label={of.title} page={of} note={picked ? "checkmark" : undefined} picked={false} onPress={pick} />;
   return (
     <Sheet ready={props.ready} class={props.class ?? "bottom-[54px] left-[12px] right-[40px]"}>
@@ -941,7 +948,7 @@ export function Missing(props: { live: boolean; class?: string }) {
   return (
     <div class={`flex flex-col items-center gap-[10px] ${props.class ?? ""}`}>
       <div class="text-[12px] leading-[16px] text-muted">{text}</div>
-      <PushButton text="Set Up" onPress={() => void (props.live && setUp("claude"))} />
+      <PushButton text="Set Up" onPress={() => void (props.live && openSetup("claude"))} />
     </div>
   );
 }
@@ -984,7 +991,7 @@ export default function Panel(_props: {}, cx: ViewContext<{}>) {
             </div>}
           </div>
           {state.settings ? null : <IconButton icon="arrow.up.left.and.arrow.down.right" size={13} live={live} onPress={() => state.toPage?.()} />}
-          {state.settings ? null : <IconButton icon="gearshape" live={live} onPress={showSettings} />}
+          {state.settings ? null : <IconButton icon="gearshape" live={live} onPress={openSettings} />}
           {state.settings ? null : <IconButton icon="square.and.pencil" live={live} onPress={freshChat} />}
           <IconButton icon="xmark" size={13} live={live} onPress={() => state.close?.()} />
         </div>

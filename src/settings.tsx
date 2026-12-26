@@ -3,15 +3,16 @@ import { Animated, Icon } from "ardia/widgets";
 import { writeText } from "ardia/clipboard";
 import { open } from "ardia/tabs";
 import { dark as isDark } from "./look";
-import { check, flip, isShown, keyOf, signIn, signedIn, stopSigning } from "./accounts";
+import { check, flip, isShown, keyOf, setUp, showSettings, signIn, signedIn, stopSigning } from "./accounts";
 import { after } from "./after";
-import { change, effortOf, modelOf, setUsual, state } from "./chat";
+import { change, effortOf, modelOf, onChatPage, setUsual, state } from "./chat";
 import { Choice, Choices, Field, Group, Header, Note, PopUp, PushButton, Row, Switch, blue } from "./form";
 import { logoOf } from "./logos";
 import { smudge, smudgeSize } from "./smudge";
 import { PROVIDERS, effortCalled, provider } from "./providers";
 import type { Account, Id, Model, Provider } from "./providers";
 import { until } from "./time";
+import { takeKeys } from "./typing";
 import { rests } from "./usage";
 import type { Rest } from "./usage";
 
@@ -252,7 +253,20 @@ function Models(props: { of: Provider; named: boolean; first: boolean }) {
   );
 }
 
-export const leave = () => change({ settings: false, setup: null, bare: null });
+export function openSettings(): void {
+  showSettings();
+  if (!state.keys) takeKeys();
+}
+
+export function openSetup(id: Id): void {
+  setUp(id);
+  if (!state.keys) takeKeys();
+}
+
+export function leave(): void {
+  change({ settings: false, setup: null, bare: null, picking: null });
+  if (state.keys || onChatPage()) takeKeys(true);
+}
 
 export function Back() {
   return (

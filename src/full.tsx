@@ -4,14 +4,13 @@ import { Animated, Canvas, Icon, ScrollView } from "ardia/widgets";
 import { after } from "./after";
 import { Beside, WIDE as SIDE, room, tabsOf, toggleSide } from "./beside";
 import type { OpenTab } from "./beside";
-import { showSettings } from "./accounts";
 import { onInk } from "./form";
 import { asGuest, busy, change, chatsHere, openChat, redraw, send, state, stop, toggleTab } from "./chat";
 import type { Desk } from "./chat";
 import { mention } from "./mention";
 import { Changing, Elsewhere, History, IconButton, Mentions, Missing, Models, Permission, Ring, TabChip, Tabs, Talk, Usage, closeMenu, effortName, entered, lit, modelName, noteOf, steady } from "./panel";
 import { provider } from "./providers";
-import { Back, Settings } from "./settings";
+import { Back, Settings, openSettings } from "./settings";
 import { GLOW, RISE, glow, introTime, logoParts } from "./intro";
 import { logo } from "./logo";
 import { barAbove, dark as isDark, hueOf } from "./look";
@@ -185,7 +184,7 @@ function Start(props: { live: boolean; ready: boolean; now: number; intro: numbe
 
 // Where Ardia has its own Personalize button on a new tab, in the same size and ink.
 const Gear = (props: { live: boolean }) => (
-  <div class={`absolute right-[20px] bottom-[18.5px] size-[30px] flex items-center justify-center rounded-full ${lit("cursor-pointer hover:bg-surface-hover")}`} onClick={props.live ? showSettings : undefined}>
+  <div class={`absolute right-[20px] bottom-[18.5px] size-[30px] flex items-center justify-center rounded-full ${lit("cursor-pointer hover:bg-surface-hover")}`} onClick={props.live ? openSettings : undefined}>
     <Icon name="gearshape" size={14} color={isDark() ? "#ffffff59" : "#00000059"} />
   </div>
 );
@@ -345,7 +344,7 @@ function page(cx: ViewContext<Props>, guest?: Desk) {
                 <IconButton icon="list.bullet" live={live} onPress={toggleSide} />
               </div>
             ) : null}
-            <IconButton icon="gearshape" live={live} onPress={showSettings} />
+            <IconButton icon="gearshape" live={live} onPress={openSettings} />
             <IconButton icon="square.and.pencil" live={live} onPress={freshChat} />
           </div>
         ) : null}

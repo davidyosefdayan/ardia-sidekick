@@ -127,7 +127,7 @@ function chosen(event: Key): boolean {
 // the keyboard moves to the drawn box, with the cursor where it was. Not in scripts written with an input method, which only Ardia's field has.
 export const box = { room: 250 };
 const COMPOSED = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af]/;
-const outgrown = (text: string): boolean => (text.includes("\n") || text.length * 6.6 > box.room) && !COMPOSED.test(text);
+const outgrown = (text: string): boolean => text.includes("\n") || (text.length * 6.6 > box.room && !COMPOSED.test(text));
 
 export function wrote(value: string): void {
   const before = state.draft;
@@ -136,7 +136,7 @@ export function wrote(value: string): void {
   type(value);
   const next = grown(before, value);
   // Between words, or an accent or a syllable that is only half typed would be torn apart. A pasted text is whole.
-  const whole = /\s/.test(value[next.caret - 1] ?? "") || value.length - before.length > 8;
+  const whole = value.includes("\n") || /\s/.test(value[next.caret - 1] ?? "") || value.length - before.length > 8;
   if (!mention() && !(outgrown(value) && whole)) return;
   state.line = next;
   takeKeys(true);
@@ -159,14 +159,14 @@ function inMenu({ key, held }: Key): void {
 
 // Escape goes one step back: a list, a menu, then an answer that is still being written.
 export function escape(): void {
-  if (state.settings) change({ settings: false });
+  if (state.settings) change({ settings: false, setup: null, bare: null, picking: null });
   else if (state.sure) change({ sure: "" });
   else if (state.menu) change({ menu: null });
   else if (mention()) hush();
   else if (selected()) unselect();
   else if (state.editing) leaveEdit();
   else if (state.runs.has(state.current.id)) stop();
-  else if (onChatPage() && !state.draft && !state.current.messages.length) return state.leavePage?.();
+  else if (onChatPage() && !state.draft && !state.added.length && !state.current.messages.length) return state.leavePage?.();
   takeKeys(true);
 }
 
@@ -181,7 +181,7 @@ export function hearKey(event: Key): void {
   if (state.menu) return inMenu(event);
   if (chosen(event)) return;
   const now = line();
-  if (event.key === "up" && !now.text) {
+  if (event.key === "up" && !now.text && !state.editing) {
     const asked = state.current.messages.findLast((message) => message.role === "user");
     return asked && put(ending(asked.text));
   }
