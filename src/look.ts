@@ -41,27 +41,20 @@ let later = false;
 
 let darkNow: boolean | null = null;
 let glassNow: boolean | null | undefined = undefined;
-let watchingTheme = false;
 
-function watchTheme(): void {
-  if (watchingTheme) return;
-  watchingTheme = true;
-  themeChanged.on(() => {
-    darkNow = null;
-    glassNow = undefined;
-  });
+export function resetTheme(): void {
+  darkNow = null;
+  glassNow = undefined;
 }
 
-export const dark = (): boolean => {
-  watchTheme();
-  return (darkNow ??= isDark());
-};
+themeChanged.on(resetTheme);
+
+export const dark = (): boolean => (darkNow ??= isDark());
 
 export const hueOf = (tab: { private?: boolean; profile?: string } | null): Hue => (tab?.private ? preset("neutral") : (look.hues[tab?.profile ?? ""] ?? look.hues[""] ?? preset("plum")));
 export const barAbove = (): boolean => look.above;
 // Newer versions of Ardia say themselves whether they are drawn as glass.
 const glassy = (): boolean | null => {
-  watchTheme();
   if (glassNow !== undefined) return glassNow;
   const { glass } = current() as { glass?: unknown };
   return (glassNow = typeof glass === "boolean" ? glass : null);

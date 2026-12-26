@@ -3,6 +3,7 @@ import { mkdir, paths } from "ardia/fs";
 import { get, set } from "ardia/storage";
 import { open } from "ardia/tabs";
 import { after, cancel } from "./after";
+import type { Timer } from "./after";
 import { AGY, AGY_ARGS, greet, signInto, sit } from "./antigravity";
 import { change, state, using } from "./chat";
 import { FOLDER, LineSplitter, PROGRAM, QUIET, claudeAsk } from "./claude";
@@ -147,6 +148,7 @@ class Asked {
     this.over = true;
     Asked.all.delete(this.pid);
     for (const give of [...this.waiting.values()]) give({ result: {}, problem: "Stopped.", code: 0 });
+    this.onEnd();
     void Promise.resolve(kill(this.pid, "term")).catch(() => {});
   }
 }
@@ -291,16 +293,18 @@ export async function signIn(id: Id): Promise<void> {
   change({ signing: id });
   const mine = ++attempt;
   let app: Asked | null = null;
+  let late: Timer | null = null;
   let problem = "";
   try {
     if (id === "codex") {
       app = signing = await codex();
       const done = new Promise<string>((resolve) => {
-        let late = after(SIGNING, () => finish("Signing in took too long."));
         const finish = (text: string) => {
           cancel(late);
+          late = null;
           resolve(text);
         };
+        late = after(SIGNING, () => finish("Signing in took too long."));
         app!.onTold = (method, params) => method === "account/login/completed" && finish(params.success === true ? "" : words(params.error) || "Signing in didn’t work.");
         app!.onEnd = () => finish("Codex stopped before you were signed in.");
       });
@@ -318,6 +322,7 @@ export async function signIn(id: Id): Promise<void> {
   } catch (error) {
     problem = words(error instanceof Error ? error.message : String(error));
   } finally {
+    cancel(late);
     app?.close();
     if (signing === app) signing = null;
   }

@@ -5,7 +5,7 @@ import { after } from "./after";
 import { Beside, WIDE as SIDE, room, tabsOf, toggleSide } from "./beside";
 import type { OpenTab } from "./beside";
 import { onInk } from "./form";
-import { asGuest, busy, change, chatsHere, openChat, redraw, send, state, stop, toggleTab } from "./chat";
+import { asGuest, busy, change, chatsHere, mountFull, openChat, redraw, send, state, stop, toggleTab } from "./chat";
 import type { Desk } from "./chat";
 import { mention } from "./mention";
 import { Changing, Elsewhere, History, IconButton, Mentions, Missing, Models, Permission, Ring, TabChip, Tabs, Talk, Usage, closeMenu, effortName, entered, lit, modelName, noteOf, steady } from "./panel";
@@ -299,7 +299,7 @@ function measured(now: number, redraw: () => void): void {
 type Props = { secret?: boolean };
 
 export default function Full(props: Props, cx: ViewContext<Props>) {
-  state.full.set(props.secret === true, () => cx.notify());
+  mountFull(props.secret === true, () => cx.notify());
   const desk = state.guest?.(props.secret === true);
   return desk ? asGuest(desk, view, () => page(cx, desk)) : page(cx);
 }

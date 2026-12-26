@@ -47,7 +47,11 @@ export const isAwake = (owner: object): boolean => awake === owner;
 export const selecting = (): boolean => ends() !== null;
 
 export function rangeIn(owner: object): [from: number, to: number] | null {
-  if (!shown) return null;
+  if (!shown || !from || !to) return null;
+  if (from.owner === to.owner) {
+    if (owner !== from.owner) return null;
+    return from.at <= to.at ? [from.at, to.at] : [to.at, from.at];
+  }
   const range = ends();
   if (!range) return null;
   const at = state.current.messages.indexOf(owner as Message);

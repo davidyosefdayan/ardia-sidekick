@@ -14,7 +14,7 @@ import { ASK, FOLDER, LineSplitter, claudeLink, inWords, lostSession, plainAnswe
 import type { Call, Page, Sent } from "./claude";
 import { codexLimits, codexLink } from "./codex";
 import type { Link, Wanted } from "./link";
-import { askLook, recallLook } from "./look";
+import { askLook, recallLook, resetTheme } from "./look";
 import { recallScale } from "./size/scale";
 import { start as startProgram } from "./programs";
 import { FIRST, claudeModels, fields, isId, provider } from "./providers";
@@ -286,9 +286,15 @@ function pagesShown(): number {
   return mask;
 }
 
+export function mountFull(secret: boolean, notify: () => void): void {
+  if (!state.full.has(secret)) paged = null;
+  state.full.set(secret, notify);
+}
+
 export function redraw(): void {
   nameTab();
   state.redraw?.();
+  if (!state.full.size) return;
   const shown = (paged ??= pagesShown());
   if (shown & 1) state.full.get(false)?.();
   if (shown & 2) state.full.get(true)?.();
@@ -397,9 +403,9 @@ export function usePage(on: boolean): void {
 }
 
 export function openTabs(most = 9, secret = hidden()): Added[] {
+  if (secret) return [];
   const currentId = state.tab?.id;
   const all = list() as (NonNullable<Tab> & { lastActiveAt: number })[];
-  if (secret) return [];
   const picked: (NonNullable<Tab> & { lastActiveAt: number })[] = [];
   if (most <= 16) {
     for (const tab of all) {
@@ -1310,7 +1316,7 @@ async function stored(): Promise<Chat[]> {
       hasLegacy = legacyRaw !== null && legacyRaw !== undefined;
       if (ids) {
         const legacyById = new Map(legacy.map((chat) => [chat.id, chat]));
-        const loaded = await Promise.all(ids.map((id) => get(chatKey(id)).catch(() => null)));
+        const loaded = await Promise.all(ids.map((id) => get(chatKey(id))));
         const out: Chat[] = [];
         for (let at = 0; at < ids.length; at++) {
           const item = loaded[at];
@@ -1372,6 +1378,7 @@ export async function start(): Promise<void> {
     void recallLook(redraw);
     void recallScale(redraw);
     themeChanged.on(() => {
+      resetTheme();
       redraw();
       void askLook(redraw);
     });

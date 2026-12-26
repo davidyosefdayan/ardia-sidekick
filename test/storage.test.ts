@@ -130,6 +130,14 @@ ok("lone surrogate fallback only touches the affected chat", surKeys.join(",") =
   state.loaded = false;
   await chat.start();
   ok("steady-state v2 reload restores chats in index order", state.chats.length === 2 && state.chats[0].title === "Saved V0" && state.chats[1].title === "Saved V1", state.chats.map((c) => c.title));
+
+  // Transient read failure on a per-chat key retries instead of silently dropping the chat
+  state.chats = [];
+  state.loaded = false;
+  G.__getfails = { "chat:v1": 1 };
+  await chat.start();
+  G.__getfails = undefined;
+  ok("transient per-chat storage read failure retries instead of dropping the chat", state.chats.length === 2 && state.chats[1].title === "Saved V1", state.chats.map((c) => c.title));
 }
 
 console.log(bad ? `${bad} FAILED` : "all passed");

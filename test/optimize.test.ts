@@ -868,6 +868,121 @@ await wait(80);
   ok("closing a menu within 16ms ignores stale entrance timer", entered(null) === false, entered(null));
 }
 
+// Phase 4 hostile-review regressions: themeChanged listener order, lazy Full mount paged cache, signIn timer cleanup, rangeIn fast path
+{
+  const { material } = await import("../src/look.ts");
+  const { default: Full } = await import("../src/full.tsx");
+  const { signIn, stopSigning } = await import("../src/accounts.ts");
+  const { pressOn, rangeIn, reach, unselect } = await import("../src/select.ts");
+
+  // P4a: themeChanged must invalidate cached dark/glass BEFORE chat.ts's redraw() runs
+  G.__theme = { glass: false };
+  host.changed.emit({});
+  const beforeClassic = material(null).classic;
+  let seenDuringRedraw: boolean | null = null;
+  const origRedraw = state.redraw;
+  state.redraw = () => {
+    seenDuringRedraw = material(null).classic;
+  };
+  G.__theme = { glass: true };
+  host.changed.emit({});
+  state.redraw = origRedraw;
+  G.__theme = undefined;
+  host.changed.emit({});
+  ok("themeChanged invalidates cached glass/dark before redraw() renders", beforeClassic === true && seenDuringRedraw === false, [beforeClassic, seenDuringRedraw]);
+
+  // P4b: redraw() while state.full is empty must not cache paged=0 and starve a lazily mounted Full view
+  const lazyChatTab = { ...normalTab, id: "p4-lazy-chat", url: chat.CHAT_PAGE, active: true };
+  state.full.clear();
+  G.__more = [normalTab, lazyChatTab];
+  G.__tab = lazyChatTab;
+  host.activeChanged.emit(lazyChatTab);
+  await wait(20);
+  chat.redraw();
+  let fullDraws = 0;
+  Full({}, { notify() { fullDraws++; } } as any);
+  chat.redraw();
+  ok("lazily mounted Full view receives redraws even if redraw() ran before mount", fullDraws === 1, fullDraws);
+  state.full.clear();
+  G.__more = [normalTab];
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  await wait(20);
+
+  // P4c: stopSigning() during Codex sign-in must cancel the 5-minute SIGNING timeout timer and settle signIn()
+  const origST = globalThis.setTimeout;
+  const origCT = globalThis.clearTimeout;
+  const longTimers = new Set<any>();
+  let sawLongTimer = false;
+  (globalThis as any).setTimeout = (fn: any, ms?: number, ...a: any[]) => {
+    const id = origST(() => {
+      longTimers.delete(id);
+      fn();
+    }, ms, ...a);
+    if ((ms ?? 0) >= 60_000) {
+      sawLongTimer = true;
+      longTimers.add(id);
+    }
+    return id;
+  };
+  (globalThis as any).clearTimeout = (id: any) => {
+    longTimers.delete(id);
+    return origCT(id);
+  };
+  G.__programs = {
+    codex: (id: number) => ({
+      write(data: string) {
+        for (const line of data.split("\n").filter(Boolean)) {
+          const req = JSON.parse(line);
+          if (req.method === "initialize") host.output.emit({ id, stream: "stdout", data: `${JSON.stringify({ id: req.id, result: {} })}\n` });
+          else if (req.method === "account/login/start") host.output.emit({ id, stream: "stdout", data: `${JSON.stringify({ id: req.id, result: { authUrl: "https://auth.openai.com/login" } })}\n` });
+        }
+      },
+      kill() {},
+    }),
+  };
+  let settled = false;
+  const signPromise = signIn("codex").then(() => {
+    settled = true;
+  });
+  await wait(30);
+  stopSigning();
+  await Promise.race([signPromise, wait(50)]);
+  G.__programs = undefined;
+  (globalThis as any).setTimeout = origST;
+  (globalThis as any).clearTimeout = origCT;
+  ok("stopSigning() cancels Codex 5-minute sign-in timer and settles immediately", sawLongTimer && settled && longTimers.size === 0, [sawLongTimer, settled, longTimers.size]);
+
+  // P4d: rangeIn single-message fast path & multi-message path stay accurate
+  const selChat: any = {
+    id: "p4-sel",
+    title: "Sel",
+    session: "",
+    updatedAt: Date.now(),
+    messages: [
+      { role: "user", text: "one two three", at: 1 },
+      { role: "assistant", text: "four five six", at: 2, endedAt: 3 },
+    ],
+  };
+  const prevCur = state.current;
+  state.current = selChat;
+  unselect();
+  pressOn(selChat.messages[1], 2, { clickCount: 1, modifiers: { shift: false } });
+  reach(selChat.messages[1], 0);
+  const singleOwn = rangeIn(selChat.messages[1]);
+  const singleOther = rangeIn(selChat.messages[0]);
+  reach(selChat.messages[0], 1);
+  const multi0 = rangeIn(selChat.messages[0]);
+  const multi1 = rangeIn(selChat.messages[1]);
+  unselect();
+  state.current = prevCur;
+  ok(
+    "rangeIn handles reversed single-message and multi-message ranges",
+    singleOwn?.[0] === 0 && singleOwn?.[1] === 2 && singleOther === null && multi0?.[0] === 1 && multi0?.[1] === Infinity && multi1?.[0] === 0 && multi1?.[1] === 2,
+    [singleOwn, singleOther, multi0, multi1],
+  );
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);
