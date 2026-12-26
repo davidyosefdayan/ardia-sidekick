@@ -36,6 +36,7 @@ function calm(color: Rgb): Rgb {
 const PAUSE = 5_000;
 let look: Look = { above: true, classic: false, tint: 0, hues: {} };
 let asked = 0;
+let asking = false;
 let later = false;
 
 let darkNow: boolean | null = null;
@@ -105,6 +106,7 @@ export async function recallLook(redraw: () => void): Promise<void> {
 }
 
 export async function askLook(redraw: () => void): Promise<void> {
+  if (asking) return;
   const rest = asked + PAUSE - Date.now();
   if (rest > 0) {
     // Asked again too soon, so once more when the pause is over: a look changed in between would otherwise wait for the next tab.
@@ -112,21 +114,26 @@ export async function askLook(redraw: () => void): Promise<void> {
     later = true;
     return;
   }
+  asking = true;
   asked = Date.now();
-  const [profiles, settings] = await Promise.all([told("profiles.list", {}).catch(() => null), told("settings.get", { keys: ["addressBar", "tabLayout", "interfaceStyle", "glassTintWithTheme", "glassTintAmount"] }).catch(() => null)]);
-  const hues: Look["hues"] = {};
-  for (const profile of Array.isArray(profiles) ? profiles.map(fields) : []) {
-    if (typeof profile.id === "string") hues[profile.id] = hueFrom(profile);
-    if (profile.default === true) hues[""] = hueFrom(profile);
+  try {
+    const [profiles, settings] = await Promise.all([told("profiles.list", {}).catch(() => null), told("settings.get", { keys: ["addressBar", "tabLayout", "interfaceStyle", "glassTintWithTheme", "glassTintAmount"] }).catch(() => null)]);
+    const hues: Look["hues"] = {};
+    for (const profile of Array.isArray(profiles) ? profiles.map(fields) : []) {
+      if (typeof profile.id === "string") hues[profile.id] = hueFrom(profile);
+      if (profile.default === true) hues[""] = hueFrom(profile);
+    }
+    const { addressBar, tabLayout, interfaceStyle, glassTintWithTheme, glassTintAmount } = fields(settings);
+    take(
+      {
+        above: typeof addressBar === "string" ? addressBar === "toolbar" || (tabLayout !== undefined && tabLayout !== "sidebar") : look.above,
+        classic: typeof interfaceStyle === "string" ? interfaceStyle === "classic" : look.classic,
+        tint: typeof glassTintWithTheme === "boolean" ? (glassTintWithTheme ? part(glassTintAmount) : 0) : look.tint,
+        hues: Object.keys(hues).length ? hues : look.hues,
+      },
+      redraw,
+    );
+  } finally {
+    asking = false;
   }
-  const { addressBar, tabLayout, interfaceStyle, glassTintWithTheme, glassTintAmount } = fields(settings);
-  take(
-    {
-      above: typeof addressBar === "string" ? addressBar === "toolbar" || (tabLayout !== undefined && tabLayout !== "sidebar") : look.above,
-      classic: typeof interfaceStyle === "string" ? interfaceStyle === "classic" : look.classic,
-      tint: typeof glassTintWithTheme === "boolean" ? (glassTintWithTheme ? part(glassTintAmount) : 0) : look.tint,
-      hues: Object.keys(hues).length ? hues : look.hues,
-    },
-    redraw,
-  );
 }

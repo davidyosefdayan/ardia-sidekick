@@ -23,6 +23,11 @@ function beat(): void {
   blinking = every(530, () => {
     left -= 1;
     if (left <= 0) cancel(blinking);
+    // Don't redraw for a hidden caret under a menu/settings, or bypass CALM while aimed at a button during streaming.
+    if (state.menu || state.settings || (state.aimed && state.runs.size)) {
+      state.blink = true;
+      return;
+    }
     change({ blink: left <= 0 || !state.blink });
   });
 }
@@ -97,7 +102,7 @@ function put(next: Line): void {
 
 function show(next: Line): void {
   state.line = next;
-  type(next.text);
+  type(next.text, true);
   beat();
   change({});
 }

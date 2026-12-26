@@ -219,6 +219,61 @@ await wait(80);
   await wait(30);
 }
 
+// Rank 6: skip unnecessary redraws (double redraw on first char, blink under menu/settings, inactive side Full view, off-chat-page beside updates)
+{
+  const { hearKey } = await import("../src/typing.tsx");
+  state.menu = null;
+  state.settings = false;
+  state.keys = true;
+  state.draft = "";
+  state.line = { text: "", caret: 0, anchor: 0 };
+  let panelDraws = 0;
+  let fullNormalDraws = 0;
+  let fullPrivateDraws = 0;
+  const origRedraw = state.redraw;
+  state.redraw = () => {
+    panelDraws++;
+  };
+  state.full.set(false, () => {
+    fullNormalDraws++;
+  });
+  state.full.set(true, () => {
+    fullPrivateDraws++;
+  });
+
+  // First letter typed should redraw once, not twice
+  hearKey({ key: "a", keyChar: "a", held: false, modifiers: { shift: false, control: false, alt: false, platform: false } });
+  ok("typing first character via hearKey triggers a single redraw", panelDraws === 1, panelDraws);
+
+  // Blinking must not redraw while a menu is open
+  state.menu = "history";
+  const beforeMenuBlink = panelDraws;
+  await wait(600);
+  ok("cursor blink skips redraws while a menu is open", panelDraws === beforeMenuBlink, panelDraws - beforeMenuBlink);
+  state.menu = null;
+
+  // Normal chat tab visible: redraw() must notify normal Full, not private Full
+  const cTab = { ...normalTab, id: "chat-only-normal", url: chat.CHAT_PAGE, active: true };
+  G.__more = [normalTab, cTab];
+  G.__tab = cTab;
+  host.activeChanged.emit(cTab);
+  await wait(30);
+  fullNormalDraws = 0;
+  fullPrivateDraws = 0;
+  chat.redraw();
+  ok("redraw() notifies only the visible side's Full view", fullNormalDraws === 1 && fullPrivateDraws === 0, [fullNormalDraws, fullPrivateDraws]);
+
+  // Reset
+  G.__more = [normalTab];
+  G.__tab = normalTab;
+  host.activeChanged.emit(normalTab);
+  state.keys = false;
+  state.draft = "";
+  state.full.clear();
+  state.redraw = origRedraw;
+  await wait(30);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

@@ -80,6 +80,6 @@ export function pickTab(tab: Added): void {
   const caret = word.from + name.length + 2;
   state.added = [...others, { ...tab, name }];
   state.line = { text, caret, anchor: caret };
-  type(text);
+  type(text, true);
   change({});
 }

@@ -269,14 +269,29 @@ function nameTab(): void {
 }
 
 // Ardia keeps the chat page ready all the time, also while no tab shows it, and would draw it along with the drawer.
-// Not only when it is in front: it can also be in another window or beside a site.
-let paged: boolean | null = null;
-const pageShown = (): boolean => (list() as (NonNullable<Tab> & { active?: boolean; splitId?: string | null })[]).some((tab) => onChatPage(tab) && (tab.active || tab.splitId));
+// Bit 1 = normal chat page visible, bit 2 = private chat page visible.
+let paged: number | null = null;
+function pagesShown(): number {
+  if (!state.full.size) return 0;
+  let mask = 0;
+  if (state.tab && onChatPage(state.tab)) {
+    const secret = hidden(state.tab);
+    mask |= secret ? 2 : 1;
+    if (state.full.size === 1 && state.full.has(secret)) return mask;
+  }
+  for (const tab of list() as (NonNullable<Tab> & { active?: boolean; splitId?: string | null })[]) {
+    if (onChatPage(tab) && (tab.active || tab.splitId)) mask |= hidden(tab) ? 2 : 1;
+    if (mask === 3) break;
+  }
+  return mask;
+}
 
 export function redraw(): void {
   nameTab();
   state.redraw?.();
-  if ((paged ??= pageShown())) for (const draw of state.full.values()) draw();
+  const shown = (paged ??= pagesShown());
+  if (shown & 1) state.full.get(false)?.();
+  if (shown & 2) state.full.get(true)?.();
 }
 
 export function soon(): void {
@@ -593,7 +608,7 @@ export function line(): Line {
   return state.line;
 }
 
-export function type(draft: string): void {
+export function type(draft: string, quiet = false): void {
   const before = state.draft.trim().length > 0;
   state.draft = draft;
   const now = draft.trim().length > 0;
@@ -601,7 +616,7 @@ export function type(draft: string): void {
   const kept = state.added.filter((tab) => !tab.name || marks.some((mark) => mark.id === tab.id));
   const fewer = kept.length < state.added.length;
   if (fewer) state.added = kept;
-  if (now !== before || fewer) redraw();
+  if (!quiet && (now !== before || fewer)) redraw();
   // A changed message starts over with a new helper, so the old one isn't woken up for it.
   if (now && !state.editing && !strays() && Date.now() > cold) helperFor(state.current);
 }
