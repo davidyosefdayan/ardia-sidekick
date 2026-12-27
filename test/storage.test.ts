@@ -16,11 +16,13 @@ const ok = (name: string, good: boolean, more: unknown = "") => {
 };
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+// One time for all, or the clock can move on while they are made, and then they load in another order.
+const made = Date.now();
 const make = (id: string, title = `Title ${id}`, body = "hello ".repeat(300)) => ({
   id,
   title,
   session: "11111111-2222-3333-4444-555555555555",
-  updatedAt: Date.now(),
+  updatedAt: made,
   messages: [
     { role: "user", text: `ask ${id}`, at: 1 },
     { role: "assistant", text: body, at: 2, endedAt: 3 },
