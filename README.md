@@ -2,7 +2,8 @@
 
 # Sidekick for Ardia
 
-**A side chat for the [Ardia browser](https://github.com/ardia-browser/ardia), answered by the Claude Code you already have.**<br>
+**A side chat for the [Ardia browser](https://github.com/ardia-browser/ardia), answered by the AI subscription you already have.**<br>
+Claude, or Codex and Antigravity (both experimental).<br>
 Press ⌘E, ask about the page, get on with your day.
 
 [Install](#install) · [Let your agent install it](#let-your-agent-install-it) · [What it can reach](#what-it-can-reach) · [What's new](CHANGELOG.md)
@@ -65,6 +66,9 @@ You need:
 - a Mac (no Windows or Linux yet)
 - Ardia 0.2.53 or later
 - [Claude Code](https://code.claude.com/docs/en/setup), signed in. Missing? Sidekick shows you how to get it.
+
+No Claude? [Codex](https://developers.openai.com/codex/cli) or [Antigravity](https://antigravity.google/docs/cli) can answer instead, but both
+are still [experimental](#good-to-know). Set one up in Sidekick's settings (the gear).
 
 ```bash
 git clone https://github.com/xorqq/ardia-sidekick ~/.config/ardia/plugins/ardia-sidekick
