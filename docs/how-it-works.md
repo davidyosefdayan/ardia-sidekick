@@ -69,6 +69,9 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
   serves as the ruler, and every length goes through `src/size/jsx-runtime.ts` (the first line of each view asks for it).
 - Text can be selected by dragging, by two clicks (a word) or three (a paragraph), and copied with Cmd+C. Ardia has no selectable text
   for plugins, so `src/select.ts` does it word by word: `src/units.ts` says what a word is and how it is copied.
+- The words of an answer fade in as they come (`Flow` in `src/rich.tsx`), over half a second. An `Animated` starts
+  out as what it is first drawn as, so a new word is drawn once unseen and again to let it in. Only the newest answer is drawn word by
+  word. It goes back to whole lines when you ask the next thing, so no text moves while you read it.
 - Settings (`src/settings.tsx`): the gear at the bottom right of the chat's start page, the gear at the top of a chat page and of the drawer,
   or "Configure models" at the bottom of the model menu. It shows which accounts are signed in, how much of each plan is left, the
   default model for new chats, and which models the menu has.

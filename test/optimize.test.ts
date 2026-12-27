@@ -985,6 +985,83 @@ await wait(80);
   );
 }
 
+// The words of an answer fade in as they come: drawn once unseen, then let in, and never taken back.
+{
+  const { Rich, keepOnly } = await import("../src/rich.tsx");
+  const answer =
+    "Hello **big world** and `some code` here.\n\n- first thing\n- second [link](https://a.example)\n\n1. one\n\n> quoted words\n\n---\n\n```js\nlet a = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | two words |\n\nA plain last paragraph that is long enough to come in a few parts.";
+  // Each text with how much of it is seen: a box's own opacity, times that of what it is in.
+  const drawn = (node: any, seen = 1): [string, number][] => {
+    if (typeof node === "string") return node.trim() ? [[node, seen]] : [];
+    if (!node || typeof node !== "object") return [];
+    const here = node.$x === "Animated" && typeof node.$p?.opacity === "number" ? seen * node.$p.opacity : seen;
+    if (node.$x === "Markdown") return [[node.$p.source, here]];
+    return (node.$c ?? []).flatMap((child: any) => drawn(child, here));
+  };
+  const count = (node: any, name: string): number => (node && typeof node === "object" ? (node.$x === name ? 1 : 0) + (node.$c ?? []).reduce((sum: number, child: any) => sum + count(child, name), 0) : 0);
+
+  const reply: any = { role: "assistant", text: "" };
+  const chat = { messages: [reply] as any[] };
+  keepOnly(chat);
+  const draw = (growing: boolean, big = false) => Rich({ owner: reply, source: reply.text, growing, big }) as any;
+
+  reply.text = "Hello there";
+  ok("a new word is first drawn unseen", drawn(draw(true)).every(([, seen]) => seen === 0), drawn(draw(true)));
+  ok("and let in the next time", drawn(draw(true)).map(([text, seen]) => `${text} ${seen}`).join() === "Hello 1,there 1", drawn(draw(true)));
+  reply.text = "Hello there you";
+  ok("only the new word starts unseen", drawn(draw(true)).map(([, seen]) => seen).join() === "1,1,0");
+  ok("the page and the drawer each let the words in by themselves", drawn(draw(true, true)).every(([, seen]) => seen === 0));
+
+  const jumps: string[] = [];
+  let unseen = 0;
+  for (const step of [1, 3, 7, 19, 60]) {
+    const owner: any = { role: "assistant", text: "" };
+    keepOnly({ messages: [owner] });
+    let before: [string, number][] = [];
+    for (let at = step; at < answer.length + step; at += step) {
+      for (let again = 0; again < 2; again++) {
+        const now = drawn(Rich({ owner, source: answer.slice(0, at), growing: at < answer.length }) as any);
+        for (let i = 0; i < Math.min(now.length, before.length) && now[i][0] === before[i][0]; i++) if (now[i][1] < before[i][1]) jumps.push(`${step} at ${at}: ${now[i][0]}`);
+        unseen += now.filter(([, seen]) => seen === 0).length;
+        before = now;
+      }
+    }
+    const end = drawn(Rich({ owner, source: answer, growing: false }) as any);
+    ok(`everything is there at the end, ${step} letters at a time`, end.length > 30 && end.every(([, seen]) => seen === 1), end.filter(([, seen]) => seen !== 1));
+  }
+  ok("a word that is there never goes away again", !jumps.length && unseen > 100, [unseen, jumps.slice(0, 5)]);
+
+  reply.text = answer;
+  keepOnly(chat);
+  draw(true);
+  draw(false);
+  await wait(570);
+  const rested = draw(false);
+  ok("words that are in need no fading, and nothing is drawn anew", count(rested, "Animated") === 3 && draw(false) === rested, count(rested, "Animated"));
+  ok("the newest answer stays word by word, so its lines don't move when it's done", drawn(rested).some(([text]) => text === "paragraph"));
+  chat.messages.push({ role: "user", text: "and now?" });
+  const older = draw(false);
+  ok("an older answer goes back to whole lines", count(older, "Animated") === 0 && drawn(older).some(([text]) => text.startsWith("A plain last paragraph that")), drawn(older).slice(-2));
+
+  const midway: any = { role: "assistant", text: "word ".repeat(400) };
+  keepOnly({ messages: [midway] });
+  ok("an answer you open halfway is there at once", drawn(Rich({ owner: midway, source: midway.text, growing: true }) as any).every(([, seen]) => seen === 1));
+  const saved: any = { role: "assistant", text: answer };
+  keepOnly({ messages: [saved] });
+  ok("a chat from before doesn't fade in", count(Rich({ owner: saved, source: saved.text, growing: false }), "Animated") === 0);
+
+  // The last words are let in and settled by themselves, also when nothing else is drawn any more.
+  const last: any = { role: "assistant", text: "The very end" };
+  keepOnly({ messages: [last] });
+  const wasRedraw = state.redraw;
+  const seenAt: string[] = [];
+  state.redraw = () => void seenAt.push(drawn(Rich({ owner: last, source: last.text, growing: false }) as any).map(([, seen]) => seen).join(""));
+  Rich({ owner: last, source: last.text, growing: true });
+  await wait(780);
+  state.redraw = wasRedraw;
+  ok("the last words come in with nothing more to draw, and then it rests", seenAt[0] === "111" && seenAt.length <= 3, seenAt);
+}
+
 void host;
 console.log(bad ? `${bad} FAILED` : "all passed");
 process.exit(bad ? 1 : 0);

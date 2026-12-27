@@ -8,6 +8,10 @@
   Sheets, YouTube and Amazon it gets the right one out by itself. Turn them on and off in the settings, or add your own.
 - Ask about a YouTube video, or say summarize, and it reads what is said in it from YouTube's own transcript.
 
+**Better**
+
+- The words of an answer fade in as they come, instead of popping up.
+
 ## 1.3.0
 
 The first public version.

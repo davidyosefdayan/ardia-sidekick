@@ -1,9 +1,10 @@
 /** @jsxImportSource ./size */
 import { open } from "ardia/tabs";
 import { writeText } from "ardia/clipboard";
-import { Icon, Markdown } from "ardia/widgets";
+import { Animated, Icon, Markdown } from "ardia/widgets";
 import { after } from "./after";
-import { change, state } from "./chat";
+import type { Timer } from "./after";
+import { change, soon, state } from "./chat";
 import { scaled } from "./size/scale";
 import { blocks, plain, level } from "./markdown";
 import type { Block, Piece } from "./markdown";
@@ -14,8 +15,80 @@ const SMALL = { body: "text-[13.5px] leading-[20px]", head: "text-[15.5px] leadi
 const BIG = { body: "text-[14px] leading-[22px]", head: "text-[16px] leading-[24px]", code: "text-[13px]", gap: "gap-x-[3.5px]", markers: [18, 35, 52, 69] };
 type Size = typeof SMALL;
 // Whose words these are, whether they are drawn to be selected, and which of them are selected.
-type Ink = { owner: object; awake: boolean; range: [from: number, to: number] | null };
-const inkOf = (owner: object): Ink => ({ owner, awake: isAwake(owner), range: rangeIn(owner) });
+type Ink = { owner: object; awake: boolean; range: [from: number, to: number] | null; flow: Flow | null };
+const inkOf = (owner: object, flow: Flow | null = null): Ink => ({ owner, awake: isAwake(owner), range: rangeIn(owner), flow });
+
+// The words of an answer fade in as they come, evenly and over half a second, so the end of a growing answer is always a little see-through.
+// Any faster, or with Ardia's "ease-out", a word is a third there in its first frame and all but done 100 ms later: nobody sees that.
+// An Animated starts out as what it is first drawn as, so a new word is drawn once unseen, and then again to let it come.
+// `done` words are there for good. The ones after that came in `fresh` groups, each lit from the second time it is drawn.
+type Flow = { seen: number; done: number; turn: number; growing: boolean; fresh: { to: number; lit: number }[]; due: Timer | null };
+const FADE = 500;
+// By then Ardia has drawn the last step of it too.
+const FADED = FADE + 50;
+// A chat opened in the middle of an answer shows what is already there at once.
+const MIDWAY = 120;
+const flows = [new WeakMap<object, Flow>(), new WeakMap<object, Flow>()];
+
+// The newest answer stays drawn word by word when it's done, or its lines would move a little just as you start to read.
+function flowOf(owner: object, growing: boolean, big: boolean): Flow | null {
+  const had = flows[+big].get(owner);
+  if (had) {
+    const all = of[0]?.messages;
+    if (growing || !all || all[all.length - 1] === owner) return had;
+    flows[+big].delete(owner);
+    return null;
+  }
+  if (!growing) return null;
+  const flow: Flow = { seen: 0, done: 0, turn: 0, growing, fresh: [], due: null };
+  flows[+big].set(owner, flow);
+  return flow;
+}
+
+function flowOn(flow: Flow, total: number, growing: boolean): void {
+  const now = performance.now();
+  const { fresh } = flow;
+  const before = `${flow.seen} ${flow.done} ${flow.growing} ${fresh.length}`;
+  let lit = false;
+  for (const group of fresh) {
+    if (group.lit) continue;
+    group.lit = now;
+    lit = true;
+  }
+  while (fresh.length && now - fresh[0].lit >= FADED) flow.done = fresh.shift()!.to;
+  if (!flow.seen && total > MIDWAY) flow.done = total;
+  else if (total > flow.seen) fresh.push({ to: total, lit: 0 });
+  // Text that turns out to be something else, like a "1." that starts a list, can have fewer words than before. What was seen stays seen, or it would blink.
+  flow.seen = Math.max(flow.seen, total);
+  flow.growing = growing;
+  if (lit || before !== `${flow.seen} ${flow.done} ${flow.growing} ${fresh.length}`) flow.turn += 1;
+  if (!fresh.length) return;
+  if (!fresh[fresh.length - 1].lit) soon();
+  else
+    flow.due ??= after(FADED, () => {
+      flow.due = null;
+      soon();
+    });
+}
+
+// 1 when a word is there, 0 while it is still to come, and null when it needs no fading any more.
+function shown(flow: Flow | null, at: number): number | null {
+  if (!flow || at < flow.done) return null;
+  for (const { to, lit } of flow.fresh) if (at < to) return lit ? 1 : 0;
+  return flow.growing ? 0 : null;
+}
+
+// What Ardia keeps for a box, like how far a table is scrolled, is lost when the box around it changes. `stays` leaves it as it is.
+function Come(props: { ink: Ink; at: number; class: string; stays?: boolean; children?: unknown }) {
+  const { flow } = props.ink;
+  const seen = shown(flow, props.at);
+  if (seen === null && !(flow && props.stays)) return <div class={props.class}>{props.children}</div>;
+  return (
+    <Animated class={props.class} opacity={seen ?? 1} durationMs={FADE} easing="linear">
+      {props.children}
+    </Animated>
+  );
+}
 
 // Drawn once and kept, so whether it may react is asked at the click, not when it is drawn.
 const free = () => !state.menu && !state.over && !selecting();
@@ -97,15 +170,17 @@ function Word(props: { word: Piece[]; size: Size; ink: Ink; at: number; more: bo
 
 function Line(props: { pieces: Piece[]; size: Size; look?: string; ink: Ink; from: number }) {
   const { ink, from } = props;
-  const text = ink.awake || ink.range ? null : plain(props.pieces);
+  const whole = ink.awake || ink.range ? null : plain(props.pieces);
+  const text = whole !== null && ink.flow && !SPACELESS.test(whole) ? null : whole;
   const look = props.look ?? `${props.size.body} text-foreground`;
   if (text !== null) return <div class={`w-full min-w-0 ${look}`} {...sleeps(ink)}>{text}</div>;
   const all = parts(props.pieces);
   return (
     <div class={`flex flex-row flex-wrap w-full min-w-0 ${props.size.gap} ${look}`} {...sleeps(ink)} {...behind(ink, from + all.length - 1, props.pieces)}>
-      {all.map((word, at) => (
-        <Word word={word} size={props.size} ink={ink} at={from + at} more={at < all.length - 1} />
-      ))}
+      {all.map((word, at) => {
+        const drawn = <Word word={word} size={props.size} ink={ink} at={from + at} more={at < all.length - 1} />;
+        return shown(ink.flow, from + at) === null ? drawn : <Come ink={ink} at={from + at} class="min-w-0 max-w-full">{drawn}</Come>;
+      })}
     </div>
   );
 }
@@ -145,7 +220,7 @@ function Code(props: { text: string; ink: Ink; from: number }) {
 
 // A wide table scrolls sideways by itself. Allowed both ways, or Ardia would turn a scroll down the chat into one to the side.
 function Table(props: { rows: Piece[][][]; size: Size; ink: Ink; from: number }) {
-  const needsIds = props.ink.awake || props.ink.range !== null;
+  const needsIds = props.ink.awake || props.ink.range !== null || props.ink.flow !== null;
   let next = props.from;
   const starts = needsIds
     ? props.rows.map((row) =>
@@ -179,9 +254,9 @@ function BlockView(props: { block: Block; first: boolean; size: Size; ink: Ink; 
   if (block.kind === "item") {
     return (
       <div class={`flex flex-row w-full min-w-0 ${gap}`}>
-        <div class={`shrink-0 w-[${size.markers[block.depth] + (block.digits ? block.digits * 8.5 - 5 : 0)}px] pr-[7px] text-right whitespace-nowrap ${size.body} text-muted`}>
+        <Come ink={ink} at={from} class={`shrink-0 w-[${size.markers[block.depth] + (block.digits ? block.digits * 8.5 - 5 : 0)}px] pr-[7px] text-right whitespace-nowrap ${size.body} text-muted`}>
           {block.marker}
-        </div>
+        </Come>
         <div class="flex-1 min-w-0">
           <Line pieces={block.pieces} size={size} ink={ink} from={from} />
         </div>
@@ -198,26 +273,26 @@ function BlockView(props: { block: Block; first: boolean; size: Size; ink: Ink; 
   }
   if (block.kind === "quote") {
     return (
-      <div class={`w-full pl-[12px] border-l-2 border-border ${gap}`}>
+      <Come ink={ink} at={from} stays class={`w-full pl-[12px] border-l-2 border-border ${gap}`}>
         <Line pieces={block.pieces} size={size} look={`${size.body} text-muted`} ink={ink} from={from} />
-      </div>
+      </Come>
     );
   }
   if (block.kind === "code") {
     return (
-      <div class={`w-full min-w-0 ${gap}`}>
+      <Come ink={ink} at={from} stays class={`w-full min-w-0 ${gap}`}>
         <Code text={block.text} ink={ink} from={from} />
-      </div>
+      </Come>
     );
   }
   if (block.kind === "table") {
     return (
-      <div class={`w-full min-w-0 ${gap}`}>
+      <Come ink={ink} at={from} stays class={`w-full min-w-0 ${gap}`}>
         <Table rows={block.rows} size={size} ink={ink} from={from} />
-      </div>
+      </Come>
     );
   }
-  if (block.kind === "rule") return <div class={`w-full h-px bg-border ${gap}`} />;
+  if (block.kind === "rule") return <Come ink={ink} at={from} class={`w-full h-px bg-border ${gap}`} />;
   return (
     <div class={`w-full min-w-0 ${gap}`}>
       <Line pieces={block.pieces} size={size} ink={ink} from={from} />
@@ -253,6 +328,8 @@ export function keepOnly(chat: ChatLike): void {
         kept[1].delete(message);
         saidKept[0].delete(message);
         saidKept[1].delete(message);
+        flows[0].delete(message);
+        flows[1].delete(message);
       }
     }
   }
@@ -280,9 +357,9 @@ function readUp(owner: object, source: string, growing: boolean, big: boolean): 
   return read;
 }
 
-function lookOf({ block, from, to }: Kept, { awake, range }: Ink): string {
+function lookOf({ block, from, to }: Kept, { awake, range, flow }: Ink): string {
   const part = range && range[0] < to && range[1] >= from ? `${Math.max(range[0], from)},${Math.min(range[1], to)}` : "";
-  return `${scaled()} ${awake} ${range !== null} ${part} ${block.kind === "code" ? `${state.menu ? 1 : 0}:${copied === block.text}` : ""} ${block.kind === "item" && block.digits}`;
+  return `${scaled()} ${awake} ${range !== null} ${part} ${block.kind === "code" ? `${state.menu ? 1 : 0}:${copied === block.text}` : ""} ${block.kind === "item" && block.digits} ${flow && (to >= flow.done ? flow.turn : "word by word")}`;
 }
 
 // How much of a growing answer can't change any more: all up to the last empty line that isn't inside a code block.
@@ -302,47 +379,33 @@ export function stableLength(source: string): number {
 
 export function Rich(props: { owner: object; source: string; growing: boolean; big?: boolean }) {
   const { owner, source, growing, big = false } = props;
-  const ink = inkOf(owner);
   const read = readUp(owner, source, growing, big);
+  const tail = read.source.length < source.length ? blocks(source.slice(read.source.length)) : [];
+  const flow = flowOf(owner, growing, big);
+  if (flow) flowOn(flow, tail.reduce((sum, block) => sum + count(block), read.units), growing);
+  const ink = inkOf(owner, flow);
   const complete = !growing && read.source.length === source.length;
-  if (complete) {
-    const msgLook = `${scaled()}|${ink.awake ? 1 : 0}|${ink.range ? `${ink.range[0]},${ink.range[1]}` : ""}|${read.hasCode ? `${state.menu ? 1 : 0}:${copied}` : ""}`;
-    if (read.viewLook === msgLook) return read.view as never;
-    const size = big ? BIG : SMALL;
-    const view = (block: Block, at: number, from: number) => <BlockView key={at} block={block} first={at === 0} size={size} ink={ink} from={from} />;
-    const built = (
-      <div class="flex flex-col w-full min-w-0">
-        {read.blocks.map((one, at) => {
-          const look = lookOf(one, ink);
-          if (one.look !== look) Object.assign(one, { look, view: view(one.block, at, one.from) });
-          return one.view as never;
-        })}
-      </div>
-    );
-    read.viewLook = msgLook;
-    read.view = built;
-    return built;
-  }
+  const msgLook = complete ? `${scaled()}|${ink.awake ? 1 : 0}|${ink.range ? `${ink.range[0]},${ink.range[1]}` : ""}|${read.hasCode ? `${state.menu ? 1 : 0}:${copied}` : ""}|${flow ? flow.turn : ""}` : "";
+  if (complete && read.viewLook === msgLook) return read.view as never;
   const size = big ? BIG : SMALL;
   const view = (block: Block, at: number, from: number) => <BlockView key={at} block={block} first={at === 0} size={size} ink={ink} from={from} />;
   let next = read.units;
-  const tail = read.source.length < source.length ? blocks(source.slice(read.source.length)) : null;
-  return (
+  const built = (
     <div class="flex flex-col w-full min-w-0">
       {read.blocks.map((one, at) => {
         const look = lookOf(one, ink);
         if (one.look !== look) Object.assign(one, { look, view: view(one.block, at, one.from) });
         return one.view as never;
       })}
-      {tail
-        ? tail.map((block, at) => {
-            const from = next;
-            next += count(block);
-            return view(block, read.blocks.length + at, from);
-          })
-        : null}
+      {tail.map((block, at) => {
+        const from = next;
+        next += count(block);
+        return view(block, read.blocks.length + at, from);
+      })}
     </div>
   );
+  if (complete) Object.assign(read, { viewLook: msgLook, view: built });
+  return built;
 }
 
 // Your own message, just as you wrote it.

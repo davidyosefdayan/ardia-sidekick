@@ -306,7 +306,12 @@ lastMsg.text = "";
 
 resetBenchMetrics();
 let steps = 0;
+// Ardia draws a growing answer 30 times a second at most. Without that time in between, every word would still be fading in at the end.
+const clockNow = performance.now.bind(performance);
+let passed = 0;
+performance.now = () => clockNow() + passed;
 for (let at = 40; at <= fullAnswer.length; at += 40) {
+  passed += 33;
   lastMsg.text = fullAnswer.slice(0, at);
   const t0 = performance.now();
   const tree = Panel({}, noopCx);
