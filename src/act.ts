@@ -12,9 +12,11 @@ import * as pages from "./page";
 import { numbered, order, short } from "./suite";
 import type { Order, Suite, Thing, Told } from "./suite";
 import { secondsOf } from "./transcript";
+import { opens, stepOf, weight } from "./weigh";
+import type { Step } from "./weigh";
 
-export type Ask = Omit<Deed, "action"> & { action: Deed["action"] | "open" | "switch" | "press" | "other"; title?: string; control: Control; site: string; at: number; answer: (yes: boolean) => void };
-export type Site = { tab: string; gone: () => string; here: () => string; front: () => boolean; still: () => Promise<string | null>; ask: (ask: Omit<Ask, "at" | "answer">) => Promise<boolean>; loading: () => boolean; asked: string; tabFor: (words: string) => Candidate | null; go: (to: { url: string; id?: string }) => Promise<{ problem: string; behind: boolean }>; steer: () => Promise<unknown>; own: boolean; at: <T>(number: number, job: (there: Site) => Promise<T>) => Promise<T | null>; beside: (urls: string[]) => Promise<number[]>; readBeside: (number: number) => Promise<PageText | null>; opened: () => { number: number; url: string; title: string }[]; change: (number: number, url: string) => Promise<boolean>; shut: (number: number) => Promise<boolean>; stopped: () => boolean; suite: Suite; url: () => string; tabs: () => Candidate[]; note: (step: string) => void; readSkill: (name: string, file: string) => Promise<{ skill: string; text: string } | { error: string }>; skillsAt: (urls: string[]) => string };
+export type Ask = Omit<Deed, "action"> & { action: Deed["action"] | "open" | "switch" | "press" | "other"; title?: string; control: Control; site: string; step: Step; at: number; answer: (yes: boolean, always?: boolean) => void };
+export type Site = { tab: string; gone: () => string; here: () => string; front: () => boolean; still: () => Promise<string | null>; ask: (ask: Omit<Ask, "at" | "answer">) => Promise<boolean>; loading: () => boolean; asked: string; said: string[]; seen: (url: string) => boolean; tabFor: (words: string) => Candidate | null; go: (to: { url: string; id?: string }) => Promise<{ problem: string; behind: boolean }>; steer: () => Promise<unknown>; own: boolean; at: <T>(number: number, job: (there: Site) => Promise<T>) => Promise<T | null>; beside: (urls: string[]) => Promise<number[]>; readBeside: (number: number) => Promise<PageText | null>; opened: () => { number: number; url: string; title: string }[]; change: (number: number, url: string) => Promise<boolean>; shut: (number: number) => Promise<boolean>; stopped: () => boolean; suite: Suite; url: () => string; tabs: () => Candidate[]; note: (step: string) => void; readSkill: (name: string, file: string) => Promise<{ skill: string; text: string } | { error: string }>; skillsAt: (urls: string[]) => string };
 type Answer = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError?: boolean };
 
 export const LOOKED = "Looked at the page";
@@ -102,7 +104,7 @@ async function visit(name: string, input: Record<string, unknown>, site: Site): 
   if (!to) return no("Only a plain web address that starts with https:// or http:// can be opened.");
   const host = hostOf(to.url);
   const clear = "host" in to ? named(site.asked, to) : saidIt(site.asked, words);
-  if (!clear && !(await site.ask({ action: tab ? "switch" : "open", text: tab ? tab.title || tab.url : to.url, replace: false, control: place(to.url), site: to.url }))) {
+  if (!clear && !(await site.ask({ action: tab ? "switch" : "open", text: tab ? tab.title || tab.url : to.url, replace: false, control: place(to.url), site: to.url, step: tab || ("host" in to && opens(to, site)) ? "free" : "final" }))) {
     site.note(tab ? `You said no to switching to ${host}` : `You said no to opening ${host}`);
     return no(DECLINED);
   }
@@ -121,7 +123,7 @@ function also(site: Site, urls: string[]): string {
   return skills && `\n\n${skills}`;
 }
 
-// Several sites at once, in background tabs beside the chat. One question lists every address the user didn't name.
+// Several sites at once, in background tabs beside the chat. If one of them has to be asked, the question lists every address the user didn't name.
 async function openTabs(input: Record<string, unknown>, site: Site): Promise<Answer> {
   if (site.stopped()) return no("The user stopped this.");
   const all = (Array.isArray(input.urls) ? input.urls : []).map((url) => address(String(url))).filter((to) => to !== null);
@@ -138,12 +140,13 @@ type To = NonNullable<ReturnType<typeof address>>;
 const hostsOf = (all: To[]) => [...new Set(all.map((to) => hostOf(to.url)))].join(", ");
 
 async function agreed(all: To[], site: Site): Promise<boolean> {
-  const unnamed = [...new Set(all.filter((to) => !named(site.asked, to)).map((to) => to.url))];
+  const others = all.filter((to) => !named(site.asked, to));
+  const unnamed = [...new Set(others.map((to) => to.url))];
   if (!unnamed.length) return true;
   const hosts = hostsOf(all);
   const title = unnamed.length === 1 ? "Open this address?" : `Open these ${unnamed.length} addresses?`;
   const text = unnamed.length === 1 ? unnamed[0] : unnamed.map((url, at) => `${at + 1}. ${url}`).join("\n");
-  const yes = await site.ask({ action: "open", title, text, replace: false, control: place(""), site: hosts });
+  const yes = await site.ask({ action: "open", title, text, replace: false, control: place(""), site: hosts, step: others.every((to) => opens(to, site)) ? "free" : "final" });
   if (!yes) site.note(`You said no to opening ${hosts}`);
   return yes;
 }
@@ -185,7 +188,7 @@ async function closeTabs(input: Record<string, unknown>, site: Site): Promise<An
   if (!tabs) return no(`You can only close tabs you opened. ${openNow(site)}`);
   if (!SHUT.test(site.asked)) {
     const text = tabs.map(({ title, url }) => (title || url).replace(/\s+/g, " ")).join("\n");
-    if (!(await site.ask({ action: "other", title: `Close ${tabCount(tabs.length)}?`, text, replace: false, control: place(""), site: [...new Set(tabs.map(({ url }) => hostOf(url)))].join(", ") }))) {
+    if (!(await site.ask({ action: "other", title: `Close ${tabCount(tabs.length)}?`, text, replace: false, control: place(""), site: [...new Set(tabs.map(({ url }) => hostOf(url)))].join(", "), step: "final" }))) {
       site.note(`You said no to closing ${tabCount(tabs.length)}`);
       return no(DECLINED);
     }
@@ -212,7 +215,7 @@ const TURNS = { back: ["Go back one page?", "Went back one page"], forward: ["Go
 
 async function turn(which: keyof typeof SAID, site: Site): Promise<Answer> {
   const [title, done] = TURNS[which];
-  if (!SAID[which].test(site.asked) && !(await site.ask({ action: "other", title, text: "", replace: false, control: place(site.url()), site: site.url() }))) {
+  if (!SAID[which].test(site.asked) && !(await site.ask({ action: "other", title, text: "", replace: false, control: place(site.url()), site: site.url(), step: "free" }))) {
     site.note(`You said no to ${which === "reload" ? "reloading the page" : `going ${which} one page`}`);
     return no(DECLINED);
   }
@@ -257,7 +260,7 @@ async function handle(what: Order, site: Site): Promise<Answer> {
   if (fits && !fits.test(on[0].kind)) return no(`${what.name} doesn't work on a ${on[0].kind}. Use click or type.`);
   const title = titleOf(what, on);
   const text = what.name === "select" ? what.bare.slice(1).join("\n") : "";
-  if (!(await site.ask({ action: what.name === "press" ? "press" : "other", title, text, replace: false, control: place(site.url()), site: site.url() }))) {
+  if (!(await site.ask({ action: what.name === "press" ? "press" : "other", title, text, replace: false, control: place(site.url()), site: site.url(), step: weight(what.name, on, what.name === "select" ? what.bare.slice(1) : []) }))) {
     site.note(`You said no to: ${title.slice(0, -1)}`);
     return no(DECLINED);
   }
@@ -408,7 +411,7 @@ export async function use(name: string, input: Record<string, unknown>, site: Si
   if (deed.action !== "click" && control.kind !== "text box" && !(control.kind === "dropdown" && deed.action === "type")) return no("That isn't a text box.");
   // Nothing to replace in an empty box, and what you type there in the meantime stays.
   if (control.kind === "text box" && !control.value) deed.replace = false;
-  const allowed = await site.ask({ ...deed, control, site: control.sign.split(" | ")[0] });
+  const allowed = await site.ask({ ...deed, control, site: control.sign.split(" | ")[0], step: stepOf(deed, control, input.final === true) });
   if (!allowed) {
     site.note(`You said no to ${doing(deed, control)}`);
     return no(DECLINED);

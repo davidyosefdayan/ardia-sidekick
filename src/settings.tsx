@@ -5,7 +5,7 @@ import { open } from "ardia/tabs";
 import { dark as isDark } from "./look";
 import { check, flip, isShown, keyOf, setUp, showSettings, signIn, signedIn, stopSigning } from "./accounts";
 import { after } from "./after";
-import { change, effortOf, modelOf, onChatPage, setUsual, state, toggleSkill } from "./chat";
+import { change, effortOf, modelOf, onChatPage, setUsual, state, toggleCareful, toggleSkill } from "./chat";
 import { Choice, Choices, Field, Group, Header, Note, PopUp, PushButton, Row, Switch, blue } from "./form";
 import { logoOf } from "./logos";
 import { allSkills, refreshSkills } from "./skills";
@@ -312,6 +312,12 @@ export function Settings(props: { wide?: boolean }) {
           </Group>
           {on.length ? <Header text="New chats" /> : null}
           {on.length ? <NewChats on={on} /> : null}
+          <Header text="On websites" />
+          <Group>
+            <Row first title="Ask before every step" note="Off, pages and links just open, and a card asks once for each site before it clicks or types there. Sending, buying, deleting and the like are always asked." onPress={toggleCareful}>
+              <Switch on={state.careful} />
+            </Row>
+          </Group>
           {on.length ? <Header text="Model menu" note="The models you can pick from in a chat." /> : null}
           {on.map((of, index) => (
             <Models key={of.id} of={of} named={on.length > 1} first={index === 0} />

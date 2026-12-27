@@ -31,15 +31,15 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
     site or name it. It reads the guide itself with `read_skill` only when it needs it (`src/skills.ts`).
   - Turning one on or off, or changing your folder, starts Claude Code anew with the next question, because its instructions changed.
   - Antigravity has no tools here, so it only gets the ones you call, whole.
-- Claude can open a website in a new tab or switch to an open one, and carries on there. A site you name yourself opens at
-  once; any other address is shown to you first. Ardia's blue ring marks a tab only while Claude opens, clicks or types in
-  it, and goes away when the answer ends. Reading a page never shows it. The ring, the tab's name and
+- Claude can open a website in a new tab or switch to an open one, and carries on there. It opens without a question,
+  unless the address could carry something out of your pages (see Asking below). Ardia's blue ring marks a tab only while Claude
+  opens, clicks or types in it, and goes away when the answer ends. Reading a page never shows it. The ring, the tab's name and
   Ardia's own page commands use the `ardia` command; without it the rest of the chat works the same.
 - Asked for several tabs, or to gather something from a few sites, Claude opens them in the background and the chat stays
   in front. On the chat's own page they show as cards on the right: click one to go there, its X closes it. The list button
   at the top right hides and shows the column (shown unless you hide it, and that is remembered). `src/beside.tsx`; up to
-  8 at a time, and one question lists every address you didn't name yourself. Claude can also change and close these tabs,
-  never your own; closing asks first unless you said to close. A changed tab is a new tab in the old one's place and number.
+  8 at a time, and if one of them has to be asked, the question lists every address you didn't name yourself. Claude can also
+  change and close these tabs, never your own; closing asks first unless you said to close. A changed tab is a new tab in the old one's place and number.
   It scrolls, reads and looks at its own tabs by their numbers, all in one go and in the background, whichever tab you have in
   front (`inTabs` in `src/act.ts`). They are held live meanwhile, so feeds keep loading.
 - Moving to another tab never stops an answer. A site it still has to open then opens in the background, and nothing is
@@ -49,7 +49,7 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
   YouTube's subtitles button says "unavailable" on videos that do have one, so nothing goes by that. Just after you go to another video
   the page still holds the last one's transcript: it waits until `ytd-watch-flexy` names the new one.
 - Ardia's page commands (`src/suite.ts`): scrolling, reading through a long feed, hovering, links, tables and forms run without a question.
-  Keys, double-clicks, dragging, choosing, ticking, and going back or reloading show the Allow card first, unless you asked to go back or reload.
+  So do going back and reloading. Keys, double-clicks, dragging, choosing and ticking are weighed like clicks (see Asking below).
   Scripts, cookies, saved logins, storage, network traffic, uploads and downloads are off. What's in private boxes is blanked out of every answer,
   what is typed in any box is left out of the lists of buttons and boxes, and no picture is taken while a private box in view has something in it.
 - A new tab always starts a new chat. Each chat tab keeps its own chat, and so does the drawer.
@@ -82,7 +82,7 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
 - Three can answer (`src/providers.ts`), each through its own program on this Mac and its own sign-in (`src/accounts.ts`). This
   plugin sees no password or key, and writes down only which ones are signed in and their models.
   - Claude Code (`src/claude.ts`). Its own list fills the menu, so new models appear by themselves.
-  - Codex, through `codex app-server` (`src/codex.ts`). It gets the same page tools as Claude, each click still asked first. Its
+  - Codex, through `codex app-server` (`src/codex.ts`). It gets the same page tools as Claude, asked in the same way. Its
     shell, file tools, plugins and own MCP servers are off, and anything else it asks to do is declined.
   - Antigravity, through `agy acp` (`src/antigravity.ts`), the way Google's terms allow: its program runs unchanged and signs in by
     itself. It answers about pages but can't use the page tools. It runs in its own sandbox, every permission it asks for is
@@ -97,7 +97,18 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
 - A question stays with the tab you asked it on, so you can switch tabs while Claude answers. Clicking and typing there
   waits until you're back on that tab.
 - When you ask it to do something on the page, Claude can click, type, choose from a dropdown and press Return.
-  Each one waits for your Allow. The card shows the button's or box's own name on the page and the exact text.
+  The card shows the button's or box's own name on the page and the exact text.
+- Asking (`src/weigh.ts` weighs each step, `ask` in `src/chat.ts` shows the card):
+  - Never: opening, switching, going back, reloading, and links that lead somewhere.
+  - Once for each site in a chat: other clicks, typing, keys, and Return in a search box. "Allow on this site" is kept in memory for that
+    chat only, for the exact host.
+  - Every time: sending, posting, buying, paying, booking, deleting, submitting, downloading, agreeing, signing out. That goes by the form the
+    button belongs to, its name (in ten languages or so), a link's address, and Claude's own `final`, which can only add a question.
+    A button without a name counts too. A badly named one on a site you allowed can still slip through.
+  - An address Claude made up opens only if it is short and in plain words, or a search on a well-known site. Otherwise a page could get it to
+    put your words into an address. One from your message, a page it read or a web search opens as it is. Addresses that do something by
+    being opened, such as unsubscribe or sign out, are asked.
+  - "Ask before every step" in the settings goes back to a card for everything you didn't name yourself.
   - Nothing happens if the page, the button or the tab changed while you decided.
   - It never fills in password, code, card, bank or ID boxes, or file pickers. That is checked in the code.
   - It can't act on other tabs, inside embedded frames, or on private, file and internal pages.

@@ -7,6 +7,9 @@ export type Control = {
   state: string;
   secret: boolean;
   near?: string;
+  // A box to look something up with, and a button that sends off what is filled in.
+  seeks?: boolean;
+  sends?: boolean;
   sign: string;
 };
 export type Controls = { url: string; title: string; items: Control[]; more: number };
@@ -16,6 +19,9 @@ export type Outcome = { done?: boolean; problem?: string };
 const MAX_ITEMS = 300;
 
 export const SECRET = /pass ?(word|code|phrase)|(recovery|seed|backup|private) ?(phrase|key|code|words)|mnemonic|(verify|factor|swift|sort) ?code|\b(bic|2fa)\b|bank ?account|(debit|credit) ?card|\b(national|government) ?id\b|\b(id|identity|insurance|sss) ?(number|no\b|#)|valid ?thru|\bmm ?\/ ?yy|kennwort|passwort|contrase|mot de passe|\bsenha\b|wachtwoord|пароль|密码|パスワード|비밀번호|(karten|konto)nummer|tarjeta|passwd|\bpwd\b|\b(m?pin|otp|cvv2?|cvc2?|csc|ssn|iban|tin)\b|one ?time|(verification|security|auth\w*|login|log ?in|2fa|sms|\d.?digit) ?code|(enter|type)( the| your)? code|^\W*(code\W*)+$|(card|account|routing|acct) ?(number|no|num|#)|\bcc ?(number|num|exp|csc|name)|\bexpir(y|ation)|social ?security|passport|tax ?id|licen[cs]e ?(number|no)\b|secret(?!ar)|api ?key|\btoken\b/i;
+
+// The names of boxes and buttons that only look something up.
+const SEEK = /(?<!\p{L})(search|find|filters?|suche|suchen|buscar|busca|rechercher?|cerca|zoek|zoeken|pesquisar|поиск|найти)(?!\p{L})|搜索|搜尋|検索|검색/iu;
 
 // Runs in the chat's own world on the page: the page's scripts can't see or call any of it.
 const HANDS = `(() => {
@@ -70,6 +76,15 @@ const HANDS = `(() => {
     const names = [label, el.name, el.id, el.placeholder, el.getAttribute("aria-label")].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_.\\[\\]]+/g, " ");
     return SECRET.test(names);
   };
+  const SEEK = ${SEEK};
+  const seeksOf = (el) => is(el, "[type=search],[role=searchbox],[role=search] *,search *") || /^(q|query|s|k)$/i.test(el.name || "") || SEEK.test([labelOf(el, "text box"), el.name, el.id, el.placeholder].join(" ").replace(/[-_.\\[\\]]+/g, " "));
+  // What a form is for isn't always said, so it counts as sending unless it only has a box to search with.
+  const sendsOf = (el, label) => {
+    if (!el.form || !["submit", "image"].includes(el.type) || SEEK.test(label)) return false;
+    if (/^dialog$/i.test(el.getAttribute("formmethod") ?? Element.prototype.getAttribute.call(el.form, "method") ?? "")) return false;
+    const boxes = [...Element.prototype.querySelectorAll.call(el.form, "input,textarea")].filter((box) => box.type !== "hidden" && kindOf(box) === "text box" && shown(box));
+    return !(boxes.length === 1 && seeksOf(boxes[0]));
+  };
   const cards = new WeakMap();
   // Buttons with the same name are told apart by what stands around them: the biggest part of the page with only this one of them in it.
   const apart = (all) => {
@@ -81,7 +96,7 @@ const HANDS = `(() => {
       if (card) cards.set(el, new WeakRef(card));
     }
   };
-  const describe = (el) => { const it = plain(el); it.sign = [location.origin, location.href.split("#")[0], it.kind, it.label, it.to, it.near.replace(/\\d+/g, "")].join(" | "); return it; };
+  const describe = (el) => { const it = plain(el); it.sign = [location.origin, location.href.split("#")[0], it.kind, it.label, it.to, it.near.replace(/\\d+/g, ""), it.seeks, it.sends].join(" | "); return it; };
   const plain = (el) => {
     const kind = kindOf(el), label = labelOf(el, kind), secret = secretOf(el, kind, label);
     const send = el.form && ((kind === "button" && el.type === "submit") || el.tagName === "INPUT") ? new URL(el.getAttribute("formaction") ?? el.form.getAttribute("action") ?? "", location.href).href : "", href = el.closest("a")?.href, link = String(href?.baseVal === undefined ? href : new URL(href.baseVal, location.href));
@@ -95,7 +110,7 @@ const HANDS = `(() => {
     const value = secret ? "" : kind === "dropdown" ? squash(el.selectedOptions[0]?.text, 60) : kind === "text box" ? squash(el.value ?? el.innerText, 60) : "";
     let ref = known.get(el);
     if (!ref) { ref = ++next; known.set(el, ref); refs.set(ref, new WeakRef(el)); }
-    return { ref, kind, label, to, value, state: states.join(", "), secret, near: squash(cards.get(el)?.deref()?.innerText.replace(label, ""), 60), sign: "" };
+    return { ref, kind, label, to, value, state: states.join(", "), secret, near: squash(cards.get(el)?.deref()?.innerText.replace(label, ""), 60), seeks: kind === "text box" && seeksOf(el), sends: kind === "button" && sendsOf(el, label), sign: "" };
   };
   const find = (ref) => { const el = refs.get(ref)?.deref(); return el && shown(el) ? el : null; };
   const far = (el) => { const box = el.getBoundingClientRect(); return box.bottom < 0 ? -box.bottom : Math.max(0, box.top - innerHeight); };

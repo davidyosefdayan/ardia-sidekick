@@ -12,6 +12,7 @@ import { forgetThread, learn, recall, settle, signedIn } from "./accounts";
 import { antigravityLink } from "./antigravity";
 import { ASK, FOLDER, LineSplitter, claudeLink, inWords, lostSession, plainAnswer, promptFor, skillBlock, wantsPicture } from "./claude";
 import type { Call, Page, Sent } from "./claude";
+import { addresses } from "./weigh";
 import { codexLimits, codexLink } from "./codex";
 import type { Link, Wanted } from "./link";
 import { askLook, recallLook, resetTheme } from "./look";
@@ -22,7 +23,7 @@ import type { Account, Id, Model } from "./providers";
 import { enabledSkills, explicitSkills, readSkill, refreshSkills, skillHint, skillsCatalog, skillsForMessage, skillsForUrl } from "./skills";
 import type { Skill } from "./skills";
 import { MOST, changeBeside, closeBeside, numbered, openBeside, readBeside, remember, settledBeside, startBeside } from "./beside";
-import { matching, ring, unring } from "./drive";
+import { address, matching, ring, unring } from "./drive";
 import { Suite } from "./suite";
 import { empty, ending, named } from "./keys";
 import type { Line } from "./keys";
@@ -99,6 +100,8 @@ type State = {
   signing: Id | null;
   older: boolean;
   keepChoices: (() => void) | null;
+  // Asks before every click and text, also on sites you allowed.
+  careful: boolean;
   opened: { [key: string]: boolean };
   copied: number;
   shown: number;
@@ -194,6 +197,7 @@ const first: State = {
   signing: null,
   older: false,
   keepChoices: null,
+  careful: false,
   opened: {},
   copied: 0,
   shown: SHOWN,
@@ -532,7 +536,12 @@ export function choose(next: { provider?: Id; model?: string; effort?: string })
 }
 
 export function keepChoices(): void {
-  set("choices", { ...state.last, usual: state.usual, side: state.side, disabledSkills: state.disabledSkills }).catch(() => {});
+  set("choices", { ...state.last, usual: state.usual, side: state.side, disabledSkills: state.disabledSkills, careful: state.careful }).catch(() => {});
+}
+
+export function toggleCareful(): void {
+  change({ careful: !state.careful });
+  keepChoices();
 }
 
 export function toggleSkill(name: string): void {
@@ -783,6 +792,29 @@ function steer(run: Run, tab = run.tab): Promise<unknown> {
   return run.ring;
 }
 
+// What you allowed in a chat, and the addresses it was given. Never written down: it's gone when Ardia or the chat is.
+type Known = { sites: Set<string>; seen: Set<string> };
+const MOST_SEEN = 5_000;
+const knowing = new WeakMap<Chat, Known>();
+function knownIn(chat: Chat): Known {
+  let all = knowing.get(chat);
+  if (!all) knowing.set(chat, (all = { sites: new Set(), seen: new Set() }));
+  return all;
+}
+function met(chat: Chat, text: string, given = ""): void {
+  const { seen } = knownIn(chat);
+  for (const url of addresses(text, given)) seen.add(url);
+  for (const url of seen) {
+    if (seen.size <= MOST_SEEN) break;
+    seen.delete(url);
+  }
+}
+// A site is its whole address up to the path, so mail.google.com isn't docs.google.com.
+const siteOf = (url: string): string => {
+  const to = address(url);
+  return to ? to.url.slice(0, to.url.length - (to.rest || "/").length) : "";
+};
+
 // Where the user is now, compared to where they asked. Nothing is brought in front of them once they are somewhere else.
 const aside = (run: Run): boolean => run.chat !== state.current || state.tab?.id !== run.home || !(state.open || onChatPage());
 
@@ -809,6 +841,8 @@ function siteFor(run: Run): Site {
       if (state.tab?.id !== run.tab) return "The user has another tab in front. You can still read and see the page they asked about, but clicking and typing there has to wait until they go back to it. Tell them that.";
       return state.open ? "" : "The user closed the chat beside the page, so you can't click or type there. Tell them.";
     },
+    said: run.chat.messages.flatMap(({ role, text }) => (role === "user" ? [text] : [])),
+    seen: (url) => knownIn(run.chat).seen.has(url),
     tabFor: (words) => matching(words, openTabs(Infinity, run.chat.private === true)),
     async go(to) {
       const behind = aside(run);
@@ -861,8 +895,11 @@ function siteFor(run: Run): Site {
     still: () => run.still,
     ask: (ask) =>
       new Promise((resolve) => {
-        const answer = (yes: boolean) => {
+        const place = siteOf(ask.site), { sites } = knownIn(run.chat);
+        if (!state.careful && (ask.step === "free" || (ask.step === "site" && sites.has(place)))) return resolve(!over(run));
+        const answer = (yes: boolean, always = false) => {
           if (run.asking?.answer !== answer) return;
+          if (yes && always && ask.step === "site" && place) sites.add(place);
           run.reply.waited = (run.reply.waited ?? 0) + Date.now() - run.asking.at;
           run.asking = null;
           resolve(yes && !over(run));
@@ -916,7 +953,9 @@ function answer(helper: Helper, call: Call): void {
   const run = helper.run;
   helper.tools = helper.tools.then(async () => {
     const refused = { content: [{ type: "text", text: "That couldn't be done." }], isError: true };
-    reply(run ? await use(call.name, call.input, siteFor(run)).catch(() => refused) : refused);
+    const result = run ? await use(call.name, call.input, siteFor(run)).catch(() => refused) : refused;
+    if (run && !("isError" in result && result.isError)) for (const part of result.content) if (part.type === "text" && "text" in part) met(run.chat, part.text, JSON.stringify(call.input));
+    reply(result);
   });
 }
 
@@ -1020,7 +1059,8 @@ function take(helper: Helper, line: string): void {
       if (reply.text) reply.text = `${reply.text.trimEnd()}\n\n`;
     } else if (event.kind === "step") {
       if (reply.steps?.at(-1) !== event.text) (reply.steps ??= []).push(event.text);
-    } else if (event.kind === "error") fail(run, event.text);
+    } else if (event.kind === "found") met(run.chat, event.text);
+    else if (event.kind === "error") fail(run, event.text);
     else if (event.kind === "done") {
       if (!reply.text.trim()) reply.text = event.text || `${provider(helper.by).name} had nothing to add.`;
       if (run.seen) run.chat.seen = run.seen;
@@ -1148,6 +1188,7 @@ async function ask(text: string, along: Asked): Promise<void> {
   void refreshSkills();
   const prompt = async () => {
     const [read, tabs, shown] = await Promise.all([reading, visiting, seeing]);
+    met(chat, [text, highlight, ...[read, ...tabs.map((tab) => tab.read)].map((page) => (page ? `${page.url}\n${page.text}` : ""))].join("\n"));
     const here = enabledSkills(state.disabledSkills);
     const called = explicitSkills(here, text);
     let skills = "";
@@ -1377,6 +1418,7 @@ export async function start(): Promise<void> {
   if (early) save();
   const kept = fields(choices);
   state.side = kept.side !== false;
+  state.careful = kept.careful === true;
   state.disabledSkills = Object.fromEntries(Object.entries(fields(kept.disabledSkills)).filter((one): one is [string, true] => one[1] === true));
   state.last = pickIn(kept) ?? state.last;
   state.usual = pickIn(kept.usual);

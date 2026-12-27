@@ -836,9 +836,19 @@ function wrapAsk(text: string, width: number, hard: boolean): string[] {
 export function Permission(props: { live: boolean; letters?: number }) {
   const ask = asking();
   if (!ask) return null;
-  const decide = (yes: boolean) => {
-    if (Date.now() - ask.at > SETTLE) ask.answer(yes);
+  const decide = (yes: boolean, always = false) => {
+    if (Date.now() - ask.at > SETTLE) ask.answer(yes, always);
   };
+  // A last step is asked every time, so there it isn't offered.
+  const lasts = ask.step === "site" && !state.careful;
+  const button = (text: string, strong: boolean, onPress: () => void) => (
+    <div
+      class={`flex-1 min-w-0 flex items-center justify-center h-[30px] px-[8px] rounded-[10px] ${strong ? `bg-foreground text-[${onInk()}]` : "bg-surface-hover text-foreground"} text-[13px] font-medium ${lit("cursor-pointer hover:opacity-85")}`}
+      onClick={props.live ? onPress : undefined}
+    >
+      <div class="min-w-0 truncate whitespace-nowrap">{text}</div>
+    </div>
+  );
   // The end of an address says whose it is, so that is the part that has to be seen.
   const host = hostOf(ask.control.to || ask.site);
   const site = host.length > 40 && !host.includes(", ") ? `…${host.slice(-39)}` : host;
@@ -865,19 +875,10 @@ export function Permission(props: { live: boolean; letters?: number }) {
             </div>
           ) : null}
           <div class="flex flex-row gap-[8px] w-full mt-[12px]">
-            <div
-              class={`flex-1 min-w-0 flex items-center justify-center h-[30px] px-[8px] rounded-[10px] bg-surface-hover text-[13px] font-medium text-foreground ${lit("cursor-pointer hover:opacity-85")}`}
-              onClick={props.live ? () => decide(false) : undefined}
-            >
-              <div class="min-w-0 truncate whitespace-nowrap">Don’t allow</div>
-            </div>
-            <div
-              class={`flex-1 min-w-0 flex items-center justify-center h-[30px] px-[8px] rounded-[10px] bg-foreground text-[13px] font-medium text-[${onInk()}] ${lit("cursor-pointer hover:opacity-85")}`}
-              onClick={props.live ? () => decide(true) : undefined}
-            >
-              <div class="min-w-0 truncate whitespace-nowrap">Allow</div>
-            </div>
+            {button("Don’t allow", false, () => decide(false))}
+            {button(lasts ? "Allow once" : "Allow", !lasts, () => decide(true))}
           </div>
+          {lasts ? <div class="flex flex-row w-full mt-[8px]">{button("Allow on this site", true, () => decide(true, true))}</div> : null}
         </div>
       </div>
     </div>

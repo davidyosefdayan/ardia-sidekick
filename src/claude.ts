@@ -19,6 +19,7 @@ export type StreamEvent =
   | { kind: "block"; at: number }
   | { kind: "undo"; at: number }
   | { kind: "step"; text: string }
+  | { kind: "found"; text: string }
   | { kind: "call"; call: Call }
   | { kind: "error"; text: string }
   | { kind: "told"; id: string; data: unknown }
@@ -40,10 +41,10 @@ export const TOOLS = [
     properties: { from: { type: "string", description: "Start at this time, such as 45:00, when a long one was cut short" }, tab: { type: "number", description: "A tab you opened, by its number. Leave it out for the page the user asked about." } },
     required: [],
   },
-  { name: "click", description: "Click one thing on the page. The user is asked first.", properties: { ref: number }, required: ["ref"] },
+  { name: "click", description: "Click one thing on the page. The user is asked where that is needed.", properties: { ref: number, final: { type: "boolean", description: "Set this to true when the click itself sends, posts, orders, pays, books, deletes, submits, downloads or agrees to something, whatever the button is called and in any language. The user is then always asked." } }, required: ["ref"] },
   {
     name: "type",
-    description: "Type into one box, or choose from one dropdown by the choice's name. The user is asked first and sees the exact text. It doesn't press Return.",
+    description: "Type into one box, or choose from one dropdown by the choice's name. Where the user is asked, they see the exact text. It doesn't press Return.",
     properties: { ref: number, text: { type: "string" }, replace: { type: "boolean", description: "Replace what's in the box now. Without it the text is added at the end." } },
     required: ["ref", "text"],
   },
@@ -82,12 +83,12 @@ export const TOOLS = [
     description: [
       "Run one of Ardia's own browser commands on the page. args is the list of what comes after the command. <sel> is a CSS selector, text=Words or an @e number from snapshot.",
       "No question asked: scroll [up|down|left|right] [pixels] [-s <sel>] (gives the text then in view; without pixels it goes one screen; -s is the part to scroll, such as a pop-up window or a list), read --scroll [-s <list>] [--limit <rows>] [--match <words>] (scrolls through a long list or feed and gathers its text), scrollintoview <sel>, hover <sel> (opens menus and tips), links [part of address] [--limit n], query <sel> [--fields name=<sel>,price=<sel>,url=<sel>@href] [--limit n] (rows from cards or a table), form (every field), text <sel>, is visible|enabled|checked <sel>, wait <sel or ms> or wait --text <words>, snapshot -i (everything to act on, with @e numbers: only right before a command below that needs one, because it shows the user that you take over the page; to just read or look, use the other tools), styles <sel>, console (messages and errors), tabs (titles of the user's other open tabs, only when they ask about their tabs).",
-      "The user is asked first: press <key> (Escape, Tab, arrows and such), dblclick @e1, drag <sel> <sel> [--before|--after] (for example text=First text=Third), select @e1 <choice> [more choices], check @e1, uncheck @e1, back, forward, reload. An @e1 has to be a number from snapshot, never from look.",
+      "The user is asked where that is needed: press <key> (Escape, Tab, arrows and such), dblclick @e1, drag <sel> <sel> [--before|--after] (for example text=First text=Third), select @e1 <choice> [more choices], check @e1, uncheck @e1, back, forward, reload. An @e1 has to be a number from snapshot, never from look.",
     ].join(" "),
     properties: { command: { type: "string", enum: [...COMMANDS, "tabs"] }, args: { type: "array", items: { type: "string" } }, tabs: { type: "array", items: { type: "number" }, description: "Numbers of tabs you opened, to do it in all of those at once, in the background. Leave it out for the page the user asked about." } },
     required: ["command"],
   },
-  { name: "press_return", description: "Press Return in one box, for example to search or send. The user is asked first.", properties: { ref: number }, required: ["ref"] },
+  { name: "press_return", description: "Press Return in one box, for example to search or send. The user is asked first, unless it is a search box on a site they allowed.", properties: { ref: number }, required: ["ref"] },
   {
     name: "read_skill",
     description: "Read a skill's full instructions before following its workflow. Pass the skill's name from the available skills list or a skill hint. Optionally pass file for a relative reference inside that skill's folder.",
@@ -304,6 +305,12 @@ export function parseEvent(line: string): StreamEvent[] {
       .map(fieldsOf)
       .filter((block) => block.type === "tool_use" && block.name === "WebSearch")
       .map((block): StreamEvent => ({ kind: "step", text: stepFor(block) }));
+  }
+  // What a web search found. Its first line only repeats what was searched for.
+  if (event.type === "user") {
+    const content = fieldsOf(event.message).content;
+    const texts = (Array.isArray(content) ? content : []).map(fieldsOf).filter((block) => block.type === "tool_result" && block.is_error !== true).map((block) => textOf(block.content));
+    return texts.filter((text) => text.startsWith("Web search results")).map((text): StreamEvent => ({ kind: "found", text: text.slice(text.indexOf("\n") + 1) }));
   }
   if (event.type === "result") {
     const text = textOf(event.result);

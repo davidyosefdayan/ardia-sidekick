@@ -3,6 +3,7 @@
 <button id=add onclick="n.textContent=+n.textContent+1;log.push('add:'+navigator.userActivation.isActive)">Add to cart</button> <span>In cart: <b id=n>0</b></span>
 <button id=empty onclick="n.textContent=0;log.push('empty')">Empty cart</button>
 <form onsubmit="event.preventDefault();log.push('search:'+q.value);out.textContent='Results for '+q.value"><label>Search <input id=q name=q></label></form><p id=out></p>
+<form onsubmit="event.preventDefault();log.push('sent')"><label>Name <input id=who></label><button>Continue</button></form>
 <label>Note <textarea id=note>Hello</textarea></label><div id=rich contenteditable=true aria-label="Message">Hi</div>
 <label>Size <select id=size onchange="log.push('size:'+this.value)"><option value=s>Small</option><option value=l>Large</option><option value=xl>Extra large</option></select></label>
 <label>Password <input id=pw type=password></label><label>Card number <input id=cc></label><input id=otp autocomplete=one-time-code placeholder="Enter it here"><input type=file aria-label="Photo">

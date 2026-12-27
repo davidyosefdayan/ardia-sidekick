@@ -115,11 +115,11 @@ const ASKS = /\b(open|go|goto|visit|switch|show|bring|pull|launch|load|take|jump
 const PLAIN = new Set("the this that then there here and for with from into about page post site website web tab tabs link links open visit switch show bring pull launch load take jump back move head check search find look watch play first second third last next new news image images photo photos video videos picture story article comment profile account message messages login sign click type read what when where which who why how please can you his her their your one two all any some more now again just also change swap replace turn redirect navigate them these those they four five six seven eight".split(" "));
 const SHAPE = new Set("search results result query q k s p www web html en us watch maps explore home inbox mail u 0 r tag tags all wiki".split(" "));
 
-const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+export const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 // Words in front of a site's own name can carry something along, so they have to be plain ones or the user's own.
 const FRONT = new Set(["www", "m", "mobile", "web", "app", "en"]);
-const at = (host: string, domain: string, own: Set<string>) => under(host, domain) && host.slice(0, -domain.length).split(".").every((part) => !part || FRONT.has(part) || own.has(part));
+export const at = (host: string, domain: string, own: Set<string>) => under(host, domain) && host.slice(0, -domain.length).split(".").every((part) => !part || FRONT.has(part) || own.has(part));
 
 // A web address with nothing hidden in it, or null. "facebook.com@other.site" and the like are refused.
 export function address(raw: string): { url: string; host: string; port: string; rest: string } | null {
@@ -132,7 +132,7 @@ export function address(raw: string): { url: string; host: string; port: string;
   return { url: `${parts[1].toLowerCase()}://${host}${parts[3] ?? ""}${parts[4] ?? "/"}`, host, port: parts[3] ?? "", rest: parts[4] ?? "" };
 }
 
-function decoded(text: string): string {
+export function decoded(text: string): string {
   try {
     return decodeURIComponent(text.replace(/\+/g, " "));
   } catch {
@@ -140,7 +140,7 @@ function decoded(text: string): string {
   }
 }
 
-// True only when the user's own message names the site and everything else in the address. All other addresses are shown to them first.
+// True only when the user's own message names the site and everything else in the address. The others are weighed in src/weigh.ts.
 export function named(asked: string, to: { host: string; port?: string; rest: string }): boolean {
   const said = words(asked);
   const own = new Set(said);

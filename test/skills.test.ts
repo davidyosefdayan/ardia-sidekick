@@ -218,7 +218,7 @@ const shown = words(Mentions({ class: "" }));
 ok("the list shows names and what they do", ["/github", "/gmail", "/google"].every((name) => shown.includes(name)) && shown.includes(github.description), shown);
 fresh();
 
-const run = (hints = "") => ({ notes: [] as string[], site(this: any) { return { gone: () => "No page", here: () => "No page", tab: "", front: () => false, loading: () => false, asked: "open github.com", tabFor: () => null, stopped: () => false, ask: async () => true, go: async () => ({ problem: "", behind: false }), steer: async () => {}, still: async () => null, note: (step: string) => this.notes.push(step), readSkill: (name: string, file: string) => readSkill(name, file, {}), skillsAt: () => hints } as any; } });
+const run = (hints = "") => ({ notes: [] as string[], site(this: any) { return { gone: () => "No page", here: () => "No page", tab: "", front: () => false, loading: () => false, asked: "open github.com", said: [], seen: () => false, tabFor: () => null, stopped: () => false, ask: async () => true, go: async () => ({ problem: "", behind: false }), steer: async () => {}, still: async () => null, note: (step: string) => this.notes.push(step), readSkill: (name: string, file: string) => readSkill(name, file, {}), skillsAt: () => hints } as any; } });
 const reads = run(), read = await use("read_skill", { name: "github" }, reads.site());
 ok("read_skill works without a page and shows as a step", !read.isError && (read.content[0] as any).text.startsWith('<skill name="github">') && reads.notes.join() === "Used skill: github", [read, reads.notes]);
 ok("a wrong name says which there are", ((await use("read_skill", { name: "nope" }, run().site())) as any).content[0].text.includes("summarize"));

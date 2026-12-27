@@ -10,6 +10,8 @@
 
 **Better**
 
+- Far fewer Allow cards. Pages and links just open, and clicking and typing are asked once for each site in a chat. Sending, buying, deleting
+  and the like are still asked every time. *Ask before every step* in the settings brings all the cards back.
 - The words of an answer fade in as they come, instead of popping up.
 
 ## 1.3.0

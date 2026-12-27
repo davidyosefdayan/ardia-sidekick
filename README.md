@@ -40,7 +40,7 @@ Not only the words on a page. Photos, charts, colours and layout too.
 </tr>
 <tr>
 <td valign="top"><b>Type @ to add tabs.</b> Compare three hotels without copying a thing.</td>
-<td valign="top"><b>It can click and type, but asks first.</b> Every click, every text, every time. You see exactly what it's about to do.</td>
+<td valign="top"><b>It asks when it matters.</b> Pages just open. Before it clicks or types on a site it asks once, and before it sends, buys or deletes anything it asks every time.</td>
 </tr>
 <tr>
 <td><img src="docs/images/new-tab.png" alt="Ardia's new tab with a Chat button beside Open a tab or file."></td>
@@ -109,7 +109,7 @@ To remove it, turn it off in Settings › Plugins and move the folder `~/.config
 
 | It asks for | Because |
 | --- | --- |
-| Tabs, page access | To read the page you ask about, and to click and type after your Allow |
+| Tabs, page access | To read the page you ask about, open pages and links, and click and type on sites you allow |
 | Programs: `claude`, `codex`, `agy`, `ardia` | They write the answers and run Ardia's page commands |
 | Files and storage | To keep your last 100 chats on this Mac, and to read skills you add yourself |
 | Clipboard | To copy an answer and paste into the box |
@@ -123,7 +123,9 @@ To remove it, turn it off in Settings › Plugins and move the folder `~/.config
 - **It stays out of private boxes.** Passwords, codes, cards, bank and ID numbers. The code checks that, not just the model.
 - **Private windows stay private.** They have their own drawer, chats and list. Nothing there is written down, and it's all gone when
   you close the last one.
-- **Read the card before you allow it.** A web page can hide text that tries to trick a model. That's why you get asked.
+- **Read the card before you allow it.** A web page can hide text that tries to trick a model. That's why you get asked. Allowing a site
+  counts for that chat only, and never for sending, buying, deleting and the like. If you'd rather see every step, turn on *Ask before every
+  step* in the settings.
 
 ## Good to know
 
