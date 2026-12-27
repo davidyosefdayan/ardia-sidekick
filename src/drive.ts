@@ -1,6 +1,6 @@
 import { exit, kill, output } from "ardia/process";
 import { after, cancel } from "./after";
-import { start } from "./programs";
+import { notFound, start } from "./programs";
 
 const HOLD = 300;
 const LONG = 8_000;
@@ -44,6 +44,9 @@ export async function run(args: string[], most = LONG, started?: (pid: number) =
   let id = 0;
   try {
     ({ id } = await start("ardia", args));
+  } catch (error) {
+    if (notFound(error)) reached(false);
+    throw error;
   } finally {
     starting -= 1;
     if (!starting) for (const [other, job] of jobs) if (other !== id && !job.end) jobs.delete(other);
@@ -63,7 +66,17 @@ export async function run(args: string[], most = LONG, started?: (pid: number) =
     };
   });
   jobs.delete(id);
+  if (ran.code !== null) reached(ran.code !== 2 || !AWAY.test(ran.out));
   return ran;
+}
+
+// Whether Ardia's Command Line plugin is on, as its last answer told. Off, the command is gone or says it finds no way in.
+const AWAY = /no control socket|can't be reached|isn't reachable|Plugins › Command Line/i;
+export const cli: { on: boolean | null; changed: (() => void) | null } = { on: null, changed: null };
+function reached(on: boolean): void {
+  if (cli.on === on) return;
+  cli.on = on;
+  cli.changed?.();
 }
 
 async function ardia(method: "apply" | "tabs.hold" | "tabs.release" | "tabs.back" | "tabs.forward" | "tabs.reload", params: object): Promise<void> {
@@ -82,6 +95,45 @@ export async function nameTab(tab: string, title: string | null): Promise<void> 
   const name = [...(title ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim()].slice(0, 80).join("") || null;
   await ardia("apply", { ops: [{ op: "tab.rename", tab, title: name }] });
   await ardia("apply", { ops: [{ op: "tab.icon", tab, icon: name && ICON }] }).catch(() => {});
+}
+
+// A folder in the sidebar for the tabs of one chat. Ardia calls it a group.
+export type Folder = { id: string; name: string };
+const FOLDER = "symbol:sparkles";
+const label = (title: string) => [...title.replace(/[\p{Cc}\s]+/gu, " ").trim()].slice(0, 60).join("") || "Sidekick";
+
+async function apply(op: object): Promise<{ group?: string; tabs: string[] } | null> {
+  const { code, out } = await run(["call", "apply", "--params", JSON.stringify({ ops: [op] }), "--json"]);
+  if (code !== 0) return null;
+  const [made] = (JSON.parse(out) as { results?: { group?: string; tabs?: string[] }[] }).results ?? [];
+  return made ? { group: made.group, tabs: (made.tabs ?? []).filter((id) => typeof id === "string") } : null;
+}
+
+// Null when the folder is gone, or Ardia can't do it here.
+export const openInFolder = async (folder: Folder, urls: string[], after?: string): Promise<string[] | null> => {
+  const made = await apply({ op: "open", urls, group: folder.id, ...(after ? { after } : {}) }).catch(() => null);
+  return made?.tabs.length ? made.tabs : null;
+};
+
+export async function newFolder(title: string, urls: string[], place: { after?: string; window?: string }): Promise<{ folder: Folder; tabs: string[] } | null> {
+  const name = label(title);
+  const op = { op: "group.create", urls, name, icon: FOLDER, collapsed: true, pinned: false };
+  // Not every tab can have a folder after it.
+  for (const where of place.after ? [{ after: place.after }, { window: place.window }, {}] : [{ window: place.window }, {}]) {
+    const made = await apply({ ...op, ...where }).catch(() => null);
+    if (made?.group && made.tabs.length) return { folder: { id: made.group, name }, tabs: made.tabs };
+    if (cli.on === false) break;
+  }
+  return null;
+}
+
+// True when it has the new name.
+export async function nameFolder(folder: Folder, title: string): Promise<boolean> {
+  const name = label(title);
+  if (name === folder.name) return false;
+  const { code } = await run(["call", "apply", "--params", JSON.stringify({ ops: [{ op: "group.update", group: folder.id, name }] })]);
+  if (code === 0) folder.name = name;
+  return code === 0;
 }
 
 const KNOWN: { [word: string]: string[] } = {

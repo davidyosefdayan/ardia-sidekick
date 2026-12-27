@@ -76,8 +76,8 @@ git clone https://github.com/xorqq/ardia-sidekick ~/.config/ardia/plugins/ardia-
 
 Then in Ardia: **Settings › Plugins**, turn on **Sidekick for Ardia**, press ⌘E. Done.
 
-Turn on Ardia's own **Command Line** plugin in the same list too. Sidekick uses it to scroll, press keys, name its tabs, show the
-blue ring around a tab it's working in, and match your theme's colour. Without it, the rest still works.
+Turn on Ardia's own **Command Line** plugin in the same list too. Sidekick uses it to scroll, press keys, keep the tabs it opens in a
+folder, name its tabs, show the blue ring around a tab it's working in, and match your theme's colour. Without it, the rest still works.
 
 > Ardia says "Full access" when you turn it on. It says that for every plugin that starts a program, and this one starts Claude
 > Code. [Here's what it's used for](#what-it-can-reach).

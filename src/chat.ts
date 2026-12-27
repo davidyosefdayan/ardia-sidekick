@@ -22,8 +22,9 @@ import { FIRST, claudeModels, fields, isId, provider } from "./providers";
 import type { Account, Id, Model } from "./providers";
 import { enabledSkills, explicitSkills, readSkill, refreshSkills, skillHint, skillsCatalog, skillsForMessage, skillsForUrl } from "./skills";
 import type { Skill } from "./skills";
-import { MOST, changeBeside, closeBeside, numbered, openBeside, readBeside, remember, settledBeside, startBeside } from "./beside";
+import { MOST, changeBeside, closeBeside, numbered, openBeside, readBeside, remember, renameFolder, settledBeside, startBeside } from "./beside";
 import { address, matching, ring, unring } from "./drive";
+import type { Folder } from "./drive";
 import { Suite } from "./suite";
 import { empty, ending, named } from "./keys";
 import type { Line } from "./keys";
@@ -50,7 +51,7 @@ export type Message = {
 };
 // Which model answers. Each chat keeps its own, so going back to one doesn't change who answers there.
 export type Choice = { provider: Id; model: string; effort: string };
-export type Chat = { id: string; pick?: Choice; title: string; named?: boolean; room?: Room; session: string; by?: Id; seen?: string; private?: boolean; beside?: string[]; skills?: string[]; from?: Origin; updatedAt: number; messages: Message[] };
+export type Chat = { id: string; pick?: Choice; title: string; named?: boolean; room?: Room; session: string; by?: Id; seen?: string; private?: boolean; beside?: string[]; folder?: Folder; skills?: string[]; from?: Origin; updatedAt: number; messages: Message[] };
 // The chat a branch came from, and how many of its messages came along.
 export type Origin = { id: string; title: string; at: number };
 // Your message that is in the reply box to be changed, and what stood there before.
@@ -471,7 +472,7 @@ let started = false;
 
 function stamp(chat: Chat): string {
   const last = chat.messages.at(-1);
-  return `${chat.updatedAt}\0${chat.title}\0${chat.named ? 1 : 0}\0${chat.session}\0${chat.by ?? ""}\0${chat.seen ?? ""}\0${chat.from?.at ?? ""}\0${chat.pick?.provider ?? ""}:${chat.pick?.model ?? ""}:${chat.pick?.effort ?? ""}\0${chat.room?.used ?? 0}:${chat.room?.max ?? 0}:${chat.room?.compact ?? 0}\0${chat.beside?.join(",") ?? ""}\0${chat.messages.length}\0${last?.text.length ?? 0}\0${last?.endedAt ?? 0}\0${last?.steps?.length ?? 0}\0${last?.error ? 1 : 0}\0${last?.stopped ? 1 : 0}\0${last?.problem?.length ?? 0}\0${last?.waited ?? 0}`;
+  return `${chat.updatedAt}\0${chat.title}\0${chat.named ? 1 : 0}\0${chat.session}\0${chat.by ?? ""}\0${chat.seen ?? ""}\0${chat.from?.at ?? ""}\0${chat.pick?.provider ?? ""}:${chat.pick?.model ?? ""}:${chat.pick?.effort ?? ""}\0${chat.room?.used ?? 0}:${chat.room?.max ?? 0}:${chat.room?.compact ?? 0}\0${chat.beside?.join(",") ?? ""}\0${chat.folder?.id ?? ""}${chat.folder?.name ?? ""}\0${chat.messages.length}\0${last?.text.length ?? 0}\0${last?.endedAt ?? 0}\0${last?.steps?.length ?? 0}\0${last?.error ? 1 : 0}\0${last?.stopped ? 1 : 0}\0${last?.problem?.length ?? 0}\0${last?.waited ?? 0}`;
 }
 
 async function writeChat(chat: Chat): Promise<boolean> {
@@ -1008,6 +1009,7 @@ function told(helper: Helper, id: string, data: unknown): void {
     Object.assign(chat, { title: title.replace(/\s+/g, " ").trim(), named: true });
     chat.title = cut(chat.title, 80);
     save(chat);
+    void renameFolder(chat);
     state.tabName = nameOfTab();
     state.nameTabs?.();
   } else return;

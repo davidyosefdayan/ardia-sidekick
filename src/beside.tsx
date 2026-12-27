@@ -4,6 +4,7 @@ import { Animated, Favicon, Icon, ScrollView } from "ardia/widgets";
 import { after, nap } from "./after";
 import { change, keepChoices, onChatPage, save, soon, state } from "./chat";
 import type { Chat, Tab } from "./chat";
+import { cli, nameFolder, newFolder, openInFolder } from "./drive";
 import { cardPicture, readTab } from "./page";
 import type { PageText } from "./page";
 
@@ -12,7 +13,7 @@ export const MOST = 8;
 export const WIDE = 354;
 const STALE = 20_000;
 const TOP = "h-[34px]";
-export type OpenTab = NonNullable<Tab> & { windowId?: string; active?: boolean; asleep?: boolean; discarded?: boolean; unloaded?: boolean };
+export type OpenTab = NonNullable<Tab> & { windowId?: string; pinned?: boolean; active?: boolean; asleep?: boolean; discarded?: boolean; unloaded?: boolean };
 type Open = OpenTab;
 type Shot = { src: string; url: string; at: number };
 const shots = new Map<string, Shot>();
@@ -48,24 +49,64 @@ export function remember(chat: Chat, id: string): void {
   soon();
 }
 
-export async function openBeside(chat: Chat, urls: string[], over: () => boolean): Promise<number[]> {
+// One after the other for each chat, so two calls at once don't make two folders.
+const opening = new Map<string, Promise<unknown>>();
+export function openBeside(chat: Chat, urls: string[], over: () => boolean): Promise<number[]> {
+  const job = (opening.get(chat.id) ?? Promise.resolve()).then(() => openNow(chat, urls, over));
+  const done = job.catch(() => {}).then(() => void (opening.get(chat.id) === done && opening.delete(chat.id)));
+  opening.set(chat.id, done);
+  return job;
+}
+
+async function openNow(chat: Chat, urls: string[], over: () => boolean): Promise<number[]> {
   // A private chat opens nothing in the other windows, and the other way round.
   const kin = (tab: Open | null) => tab !== null && (tab.private === true) === (chat.private === true);
   const front = active() as Open | null;
   const here = kin(front) ? front : (list() as Open[]).find(kin);
-  if (!here) return [];
-  let last = tabsOf(chat).at(-1)?.id ?? here.id;
+  if (!here || over()) return [];
   const numbers: number[] = [];
+  const took = (id: string) => {
+    remember(chat, id);
+    numbers.push((chat.beside ?? []).indexOf(id) + 1);
+  };
+  const inside = chat.private ? null : await openFolded(chat, urls, here);
+  if (inside) {
+    for (const id of inside) {
+      // It may have loaded before Ardia's command had answered.
+      const tab = (list() as Open[]).find((one) => one.id === id);
+      if (!tab || tab.loading || !tab.title) loading.add(id);
+      took(id);
+    }
+    return numbers;
+  }
+  // Without Ardia's command, or in a private window: loose, after the tab in front. Never among the pinned ones.
+  let last = tabsOf(chat).at(-1)?.id ?? (here.pinned ? undefined : here.id);
   for (const url of urls) {
     if (over()) break;
     const id = (await open(url, { background: true, ...(last ? { after: last } : {}), ...(here.windowId ? { windowId: here.windowId } : {}) })) as string | null;
     if (!id) continue;
-    remember(chat, id);
     loading.add(id);
-    numbers.push((chat.beside ?? []).indexOf(id) + 1);
+    took(id);
     last = id;
   }
   return numbers;
+}
+
+// All tabs Claude opens for a chat are in one folder in the sidebar, closed and named after the chat. It stays until the user closes it.
+async function openFolded(chat: Chat, urls: string[], here: Open): Promise<string[] | null> {
+  const more = chat.folder && (await openInFolder(chat.folder, urls));
+  if (more) return more;
+  if (cli.on === false) return null;
+  const made = await newFolder(chat.title, urls, { after: here.pinned ? undefined : here.id, window: here.windowId });
+  if (!made) return null;
+  chat.folder = made.folder;
+  void renameFolder(chat);
+  return made.tabs;
+}
+
+// The chat gets its real title a moment after its first question.
+export async function renameFolder(chat: Chat): Promise<void> {
+  if (chat.folder && (await nameFolder(chat.folder, chat.title).catch(() => false))) save(chat);
 }
 
 export const numbered = (chat: Chat): { number: number; tab: Open }[] => tabsOf(chat).map((tab) => ({ number: (chat.beside ?? []).indexOf(tab.id) + 1, tab }));
@@ -74,7 +115,8 @@ export const numbered = (chat: Chat): { number: number; tab: Open }[] => tabsOf(
 export async function changeBeside(chat: Chat, number: number, url: string): Promise<string> {
   const old = numbered(chat).find((one) => one.number === number)?.tab;
   if (!old) return "";
-  const id = (await open(url, { background: !old.active, after: old.id, ...(old.windowId ? { windowId: old.windowId } : {}) }).catch(() => null)) as string | null;
+  const folded = chat.folder && !old.active ? await openInFolder(chat.folder, [url], old.id) : null;
+  const id = folded?.[0] ?? ((await open(url, { background: !old.active, after: old.id, ...(old.windowId ? { windowId: old.windowId } : {}) }).catch(() => null)) as string | null);
   if (!id) return "";
   chat.beside = (chat.beside ?? []).map((one) => (one === old.id ? id : one));
   loading.add(id);

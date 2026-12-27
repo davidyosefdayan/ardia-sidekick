@@ -363,7 +363,7 @@ state.visit = async ({ url, id }) => {
   if (!isWanted()) show(true, true);
   desks.set(sideOf(), desk());
   if (id) await activate(id);
-  else id = (await open(url, here ? { after: here.id, windowId: here.windowId } : {})) as string;
+  else id = (await open(url, here ? { ...(here.pinned ? {} : { after: here.id }), windowId: here.windowId } : {})) as string;
   return id ?? "";
 };
 // Ardia draws a chat page once, and doesn't tell it for which tab. It is the one in front, or else the one that can be seen beside a site or in another window.

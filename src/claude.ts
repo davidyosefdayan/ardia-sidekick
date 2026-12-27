@@ -68,7 +68,7 @@ export const TOOLS = [
   },
   {
     name: "close_tabs",
-    description: "Close tabs you opened earlier in this chat.",
+    description: "Close tabs you opened earlier in this chat. Only when the user asks for it.",
     properties: { tabs: { type: "array", items: { type: "number" }, description: "Their numbers. Leave this out for all of them." } },
     required: [],
   },

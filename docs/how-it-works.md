@@ -42,6 +42,10 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
   change and close these tabs, never your own; closing asks first unless you said to close. A changed tab is a new tab in the old one's place and number.
   It scrolls, reads and looks at its own tabs by their numbers, all in one go and in the background, whichever tab you have in
   front (`inTabs` in `src/act.ts`). They are held live meanwhile, so feeds keep loading.
+- Those tabs are in one folder in the sidebar for each chat (`openFolded` in `src/beside.tsx`): folded up, below the tab in front, named after
+  the chat, never pinned. Ardia calls it a group, and only its `ardia` command can make one. More tabs go in the same folder; if you closed
+  it, the next ones get a new one. Claude leaves the tabs open and closes them only when you ask. In a private window, or with Command Line
+  off, they open loose, never next to a pinned tab. A site you ask to open is a normal tab in front of you.
 - Moving to another tab never stops an answer. A site it still has to open then opens in the background, and nothing is
   pulled in front of you. Only clicking and typing wait until you're on that tab. A card's picture is a small one Ardia takes
   of that tab, never of the tab in front, and it stays on this Mac.
