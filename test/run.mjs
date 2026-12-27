@@ -15,7 +15,7 @@ const only = wanted.filter((word) => !word.startsWith("--"));
 const FREE = ["care", "review", "flow", "names", "restart", "drive", "providers", "look", "branch", "md", "draw", "select", "size", "fixes", "private", "storage", "optimize", "skills"];
 const LIVE = {
   page: [""],
-  act: ["suite", "feed", "hands", "allow", "deny", "trap", "secret", "see", "switch", "left", "go"],
+  act: ["suite", "feed", "hands", "allow", "deny", "trap", "secret", "see", "switch", "left", "go", "video"],
   chat: ["page", "highlight", "tabs", "stop", "lost", "web", "safe", "names", "usage", "column", "branch", "skills"],
 };
 

@@ -45,6 +45,9 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
 - Moving to another tab never stops an answer. A site it still has to open then opens in the background, and nothing is
   pulled in front of you. Only clicking and typing wait until you're on that tab. A card's picture is a small one Ardia takes
   of that tab, never of the tab in front, and it stays on this Mac.
+- `read_transcript` (`src/transcript.ts`) opens YouTube's own transcript, reads it, closes it and puts the page back, without a question.
+  YouTube's subtitles button says "unavailable" on videos that do have one, so nothing goes by that. Just after you go to another video
+  the page still holds the last one's transcript: it waits until `ytd-watch-flexy` names the new one.
 - Ardia's page commands (`src/suite.ts`): scrolling, reading through a long feed, hovering, links, tables and forms run without a question.
   Keys, double-clicks, dragging, choosing, ticking, and going back or reloading show the Allow card first, unless you asked to go back or reload.
   Scripts, cookies, saved logins, storage, network traffic, uploads and downloads are off. What's in private boxes is blanked out of every answer,

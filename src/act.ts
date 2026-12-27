@@ -11,12 +11,18 @@ import { cut } from "./text";
 import * as pages from "./page";
 import { numbered, order, short } from "./suite";
 import type { Order, Suite, Thing, Told } from "./suite";
+import { secondsOf } from "./transcript";
 
 export type Ask = Omit<Deed, "action"> & { action: Deed["action"] | "open" | "switch" | "press" | "other"; title?: string; control: Control; site: string; at: number; answer: (yes: boolean) => void };
 export type Site = { tab: string; gone: () => string; here: () => string; front: () => boolean; still: () => Promise<string | null>; ask: (ask: Omit<Ask, "at" | "answer">) => Promise<boolean>; loading: () => boolean; asked: string; tabFor: (words: string) => Candidate | null; go: (to: { url: string; id?: string }) => Promise<{ problem: string; behind: boolean }>; steer: () => Promise<unknown>; own: boolean; at: <T>(number: number, job: (there: Site) => Promise<T>) => Promise<T | null>; beside: (urls: string[]) => Promise<number[]>; readBeside: (number: number) => Promise<PageText | null>; opened: () => { number: number; url: string; title: string }[]; change: (number: number, url: string) => Promise<boolean>; shut: (number: number) => Promise<boolean>; stopped: () => boolean; suite: Suite; url: () => string; tabs: () => Candidate[]; note: (step: string) => void; readSkill: (name: string, file: string) => Promise<{ skill: string; text: string } | { error: string }>; skillsAt: (urls: string[]) => string };
 type Answer = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError?: boolean };
 
 export const LOOKED = "Looked at the page";
+const NO_TRANSCRIPT = {
+  elsewhere: "This page isn't a YouTube video, so there is no transcript to read.",
+  none: "YouTube has no transcript for this video. Say so in one line, and answer from the title, the description and one see_page. Don't scroll, search the web or open tabs to make up for it unless the user asks.",
+  slow: "YouTube didn't show the transcript in time. Try once more. If it fails again, say that it didn't load, not that there is none.",
+};
 export const MAX_TYPED = 5_000;
 const CHANGED = "The page changed, so nothing was done. Call look again and use the new numbers.";
 const SECRET_ONLY = "Only the user may fill that in. Nothing was done. Tell them to do it themselves.";
@@ -366,6 +372,7 @@ export async function use(name: string, input: Record<string, unknown>, site: Si
     return page ? say(pageBlock(page)) : no(`That tab is closed or can't be read. ${openNow(site)}`);
   }
   if (name === "see_page" && input.tab !== undefined) return inTabs({ tabs: [input.tab] }, site, (there) => use(name, {}, there));
+  if (name === "read_transcript" && input.tab !== undefined) return inTabs({ tabs: [input.tab] }, site, (there) => use(name, { from: input.from }, there));
   if (name === "ardia") return suite(input, site);
   const deed = wanted(name, input);
   const problem = deed ? site.here() : site.gone();
@@ -381,6 +388,13 @@ export async function use(name: string, input: Record<string, unknown>, site: Si
     if (!data) return no("The page couldn't be pictured. Say so, and answer from its words.");
     site.note(LOOKED);
     return { content: [{ type: "image", data, mimeType: "image/jpeg" }, { type: "text", text: site.own ? "This is how that tab looks now." : now ? "This is the part of the page the user can see now." : "This is how the page looked when the user asked. They have another tab in front now." }] };
+  }
+  if (name === "read_transcript") {
+    const got = await pages.transcript(site.tab, secondsOf(String(input.from ?? "")));
+    if (!got || "problem" in got) return no(NO_TRANSCRIPT[got?.problem ?? "slow"]);
+    site.note("Read the transcript");
+    const more = got.next ? `\nThe transcript goes on after this. Call read_transcript with from "${got.next}" for the next part.` : "";
+    return say(`${pageBlock({ url: got.url, title: `Transcript of ${got.title}`, text: got.text, length: got.text.length })}${more}`);
   }
   if (name === "read_page") {
     const page = await pages.readPage(site.tab);

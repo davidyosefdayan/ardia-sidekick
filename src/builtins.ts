@@ -14,6 +14,7 @@ autoInject:
 Turn a long page, highlighted passage, or discussion into a fast, accurate brief built for a narrow side panel.
 
 ## Workflow
+0. On a YouTube video, summarize what \`read_transcript\` gives you and skip step 1: the page's text is mostly other videos.
 1. Check whether \`<page>\` was cut short (\`first N of M characters\`) or is a dynamic feed/thread. If key parts are missing, pull the rest with \`ardia read --scroll\` or \`ardia scroll\` before summarizing.
 2. Separate primary facts from opinion or speculation. Keep exact numbers, dates, names, versions, and prices from the source.
 3. Match the length to the source: a short post needs 3 lines; a deep technical article or long thread needs structured sections.
@@ -250,7 +251,7 @@ autoInject:
     raw: `---
 name: youtube
 siteSpecific: true
-description: YouTube video analysis using the native transcript panel, chapters, and comment reading.
+description: Read what is said in a YouTube video from its transcript, and what to do when it has none.
 autoInject:
   keywords: ["youtube", "video transcript"]
   url:
@@ -261,15 +262,20 @@ autoInject:
 ---
 # YouTube
 
-## Reading what a video actually says
-- Never summarize a video from its title and description alone when the user asks what it covers.
-- On a watch page (\`/watch?v=...\`), check for the native **Transcript**:
-  1. Expand the description ("...more" button if collapsed) and look for the **Show transcript** button.
-  2. Once opened, read the transcript panel text (with \`ardia text ytd-transcript-renderer\` or \`ardia read --scroll -s ytd-transcript-renderer\`) so you have the actual spoken content and timestamps.
-  3. If no transcript exists, state that clearly and use description, chapters, comments, or \`see_page\` for slides/charts on screen.
+## What is said in a video
+- Call \`read_transcript\` first, also to summarize a video or explain a song. It takes one step and no clicks.
+- Don't judge by the page: its text is mostly the titles of other videos, and the subtitles button can say "unavailable" when there is a transcript.
+- The transcript is enough for a summary. Don't scroll, search the web, read the comments or open other pages as well, unless the user asks for more than the video.
+- It is often made by a machine, so names and sung or rapped words can be wrong. Go by the title and description for names, and say it only where it matters.
+- What someone says or raps in a video is their side of it. Say it as theirs, not as a fact.
+- For a song, say what it is about in your own words, with a line or two at most from the lyrics.
+- If it was cut short, call it again with \`from\` until you have the part you need, or all of it for a summary.
 
-## Comments & search
-- Comments load lazily below the fold. Scroll down with \`ardia scroll down\` or \`ardia read --scroll -s #comments\` before claiming there are no comments.
+## When there is no transcript
+- Say so in one line, answer from the title, the description and one \`see_page\`, and offer to look at the comments. Then stop.
+
+## Comments and times
+- When the user asks about comments, get them with \`ardia query ytd-comment-thread-renderer --fields "author=#author-text,text=#content-text" --limit 30\`. They load late: if there are none, \`ardia scroll down\` once and try again before you say there are none.
 - Cite timestamps as \`MM:SS\` (or \`H:MM:SS\`) when answering questions about specific moments in a video.`,
   },
   {

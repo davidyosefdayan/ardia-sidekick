@@ -34,6 +34,12 @@ export const TOOLS = [
   { name: "look", description: "List the buttons, links, boxes and menus on the page the user asked about, each with a number to use in the other tools.", properties: {}, required: [] },
   { name: "see_page", description: "Get a picture of the part of the page the user can see: photos, videos, charts, colours and layout.", properties: { tab: { type: "number", description: "A tab you opened, by its number. Leave it out for the page the user asked about." } }, required: [] },
   { name: "read_page", description: "Read the page's text again, for example after a click changed it. With tab, read a tab opened with open_tabs instead.", properties: { tab: { type: "number", description: "The number open_tabs gave that tab" } }, required: [] },
+  {
+    name: "read_transcript",
+    description: "Read what is said or sung in the YouTube video on the page, with the times, in one step and without asking the user. Use it first for any question about a video, also to summarize it.",
+    properties: { from: { type: "string", description: "Start at this time, such as 45:00, when a long one was cut short" }, tab: { type: "number", description: "A tab you opened, by its number. Leave it out for the page the user asked about." } },
+    required: [],
+  },
   { name: "click", description: "Click one thing on the page. The user is asked first.", properties: { ref: number }, required: ["ref"] },
   {
     name: "type",

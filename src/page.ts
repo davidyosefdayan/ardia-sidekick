@@ -4,6 +4,7 @@ import { after, cancel } from "./after";
 import type { Timer } from "./after";
 import type { Control, Controls, Deed, Outcome } from "./hands";
 import { cut } from "./text";
+import { type Transcript, transcriptCall } from "./transcript";
 
 export type PageText = { url: string; title: string; text: string; length: number };
 export type Highlight = { text: string; length: number };
@@ -270,6 +271,10 @@ const SCROLLED = `(() => {
 
 export function scrolled(tab: string): Promise<Moved | null> {
   return within(run<Moved>(tab, SCROLLED));
+}
+
+export function transcript(tab: string, from: number): Promise<Transcript | null> {
+  return within(run<Transcript>(tab, transcriptCall(from, MAX_PAGE), { awaitPromise: true }, 1), 16_000);
 }
 
 // Tried once only: a second try could repeat something that already happened.
