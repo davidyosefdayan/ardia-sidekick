@@ -1,6 +1,6 @@
 import { exit, kill, output } from "ardia/process";
 import { after, cancel } from "./after";
-import { notFound, start } from "./programs";
+import { lookAgain, notFound, start } from "./programs";
 
 const HOLD = 300;
 const LONG = 8_000;
@@ -72,11 +72,33 @@ export async function run(args: string[], most = LONG, started?: (pid: number) =
 
 // Whether Ardia's Command Line plugin is on, as its last answer told. Off, the command is gone or says it finds no way in.
 const AWAY = /no control socket|can't be reached|isn't reachable|Plugins › Command Line/i;
+export const CLI_OFF = { title: "Sidekick works best with Command Line", note: "It can then scroll, press keys and keep its tabs in a folder. Turn it on in Ardia’s Settings › Plugins." };
 export const cli: { on: boolean | null; changed: (() => void) | null } = { on: null, changed: null };
 function reached(on: boolean): void {
   if (cli.on === on) return;
   cli.on = on;
   cli.changed?.();
+}
+
+// While a notice says it's off: looks again now and then, so the notice goes away by itself once it's on.
+const AGAIN = 5_000;
+let checking = false;
+export function watchCli(): void {
+  if (checking || cli.on !== false) return;
+  checking = true;
+  after(AGAIN, async () => {
+    const off = await stillOff();
+    checking = false;
+    // Drawn again, a notice that still shows asks for the next look.
+    if (off) cli.changed?.();
+  });
+}
+
+export async function stillOff(): Promise<boolean> {
+  if (cli.on !== false) return false;
+  lookAgain();
+  await run(["call", "profiles.list", "--params", "{}"]).catch(() => {});
+  return (cli.on as boolean | null) === false;
 }
 
 async function ardia(method: "apply" | "tabs.hold" | "tabs.release" | "tabs.back" | "tabs.forward" | "tabs.reload", params: object): Promise<void> {

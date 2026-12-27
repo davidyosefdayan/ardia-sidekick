@@ -1,7 +1,7 @@
 import { nap } from "./after";
 import { controlsBlock, hostOf, newBlock, pageBlock, resultBlock, skillBlock } from "./claude";
 import type { Control, Deed, Outcome } from "./hands";
-import { address, history, named, saidIt } from "./drive";
+import { address, cli, history, named, saidIt, stillOff } from "./drive";
 import type { Candidate } from "./drive";
 import { MOST } from "./beside";
 import type { PageText } from "./page";
@@ -358,6 +358,19 @@ async function suite(input: Record<string, unknown>, site: Site, most = 0): Prom
   return told.ok ? say(resultBlock(told.text || "(nothing)")) : no(`That didn't work.\n${resultBlock(told.text)}`);
 }
 
+// Said before the user is asked anything, and also when it turns out on the way.
+const OFF =
+  "Ardia's Command Line plugin is off, so scrolling, keys and the other page commands don't work. Do what you can with the other tools. If that isn't enough, tell the user in one line that this works once they turn on Command Line in Ardia's Settings › Plugins.";
+async function ardia(input: Record<string, unknown>, site: Site): Promise<Answer> {
+  if (!["tabs", "wait"].includes(String(input.command)) && (await stillOff())) return no(OFF);
+  const answer = await suite(input, site).catch((error) => {
+    if (cli.on === false) return no(OFF);
+    throw error;
+  });
+  const [part] = answer.content;
+  return answer.isError && cli.on === false && !(part.type === "text" && part.text === DECLINED) ? no(OFF) : answer;
+}
+
 export async function use(name: string, input: Record<string, unknown>, site: Site): Promise<Answer> {
   if (name === "read_skill") {
     if (site.stopped()) return no("The user stopped this.");
@@ -376,7 +389,7 @@ export async function use(name: string, input: Record<string, unknown>, site: Si
   }
   if (name === "see_page" && input.tab !== undefined) return inTabs({ tabs: [input.tab] }, site, (there) => use(name, {}, there));
   if (name === "read_transcript" && input.tab !== undefined) return inTabs({ tabs: [input.tab] }, site, (there) => use(name, { from: input.from }, there));
-  if (name === "ardia") return suite(input, site);
+  if (name === "ardia") return ardia(input, site);
   const deed = wanted(name, input);
   const problem = deed ? site.here() : site.gone();
   if (problem) return no(orTabs(problem, site));

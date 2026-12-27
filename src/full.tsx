@@ -8,7 +8,7 @@ import { onInk } from "./form";
 import { asGuest, busy, change, chatsHere, mountFull, openChat, redraw, send, state, stop, toggleTab } from "./chat";
 import type { Desk } from "./chat";
 import { mention, skillMenu } from "./mention";
-import { Changing, Elsewhere, History, IconButton, Mentions, Missing, Models, Permission, Ring, TabChip, Tabs, Talk, Usage, closeMenu, effortName, entered, lit, modelName, noteOf, steady } from "./panel";
+import { Boost, Changing, Elsewhere, History, IconButton, Mentions, Missing, Models, Permission, Ring, TabChip, Tabs, Talk, Usage, closeMenu, effortName, entered, lit, modelName, noteOf, steady } from "./panel";
 import { provider } from "./providers";
 import { Back, Settings, openSettings } from "./settings";
 import { GLOW, RISE, glow, introTime, logoParts } from "./intro";
@@ -180,6 +180,7 @@ function Start(props: { live: boolean; ready: boolean; now: number; intro: numbe
         ))}
       </Animated>
       {picking || state.menu ? null : <Missing live={props.live} class="mt-[20px]" />}
+      {picking || state.menu ? null : <Boost live={props.live} class="mt-[24px]" />}
       {picking || state.menu ? null : <div class="absolute bottom-[18px] left-0 right-0 flex justify-center text-[12px] leading-[16px] text-muted">⌘E goes back to the address box</div>}
     </div>
   );

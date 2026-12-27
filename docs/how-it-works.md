@@ -46,6 +46,8 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
   the chat, never pinned. Ardia calls it a group, and only its `ardia` command can make one. More tabs go in the same folder; if you closed
   it, the next ones get a new one. Claude leaves the tabs open and closes them only when you ask. In a private window, or with Command Line
   off, they open loose, never next to a pinned tab. A site you ask to open is a normal tab in front of you.
+- With Command Line off (`cli` in `src/drive.ts`: the command is gone, or says it finds no way in) a new chat shows a small notice until you
+  hide it, the settings show it always, and Claude is told before it asks you anything. It looks again every 5 s while a notice shows.
 - Moving to another tab never stops an answer. A site it still has to open then opens in the background, and nothing is
   pulled in front of you. Only clicking and typing wait until you're on that tab. A card's picture is a small one Ardia takes
   of that tab, never of the tab in front, and it stays on this Mac.

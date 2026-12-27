@@ -23,7 +23,7 @@ import type { Account, Id, Model } from "./providers";
 import { enabledSkills, explicitSkills, readSkill, refreshSkills, skillHint, skillsCatalog, skillsForMessage, skillsForUrl } from "./skills";
 import type { Skill } from "./skills";
 import { MOST, changeBeside, closeBeside, numbered, openBeside, readBeside, remember, renameFolder, settledBeside, startBeside } from "./beside";
-import { address, matching, ring, unring } from "./drive";
+import { address, cli, matching, ring, unring } from "./drive";
 import type { Folder } from "./drive";
 import { Suite } from "./suite";
 import { empty, ending, named } from "./keys";
@@ -101,6 +101,7 @@ type State = {
   signing: Id | null;
   older: boolean;
   keepChoices: (() => void) | null;
+  cliHidden: boolean;
   // Asks before every click and text, also on sites you allowed.
   careful: boolean;
   opened: { [key: string]: boolean };
@@ -198,6 +199,7 @@ const first: State = {
   signing: null,
   older: false,
   keepChoices: null,
+  cliHidden: false,
   careful: false,
   opened: {},
   copied: 0,
@@ -537,7 +539,7 @@ export function choose(next: { provider?: Id; model?: string; effort?: string })
 }
 
 export function keepChoices(): void {
-  set("choices", { ...state.last, usual: state.usual, side: state.side, disabledSkills: state.disabledSkills, careful: state.careful }).catch(() => {});
+  set("choices", { ...state.last, usual: state.usual, side: state.side, disabledSkills: state.disabledSkills, cliHidden: state.cliHidden, careful: state.careful }).catch(() => {});
 }
 
 export function toggleCareful(): void {
@@ -1367,6 +1369,7 @@ export async function start(): Promise<void> {
   state.tab = active();
   if (!started) {
     started = true;
+    cli.changed = soon;
     pages.start((highlight) => {
       if (!highlight && !state.highlight) return;
       state.highlight = highlight;
@@ -1420,6 +1423,7 @@ export async function start(): Promise<void> {
   if (early) save();
   const kept = fields(choices);
   state.side = kept.side !== false;
+  state.cliHidden = kept.cliHidden === true;
   state.careful = kept.careful === true;
   state.disabledSkills = Object.fromEntries(Object.entries(fields(kept.disabledSkills)).filter((one): one is [string, true] => one[1] === true));
   state.last = pickIn(kept) ?? state.last;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-// Claude's tabs in one folder for each chat.
+// Claude's tabs in one folder for each chat, and the notice while Ardia's Command Line plugin is off.
 const G = globalThis as any;
 G.__quiet = true;
 G.__folders = [];
@@ -22,6 +22,8 @@ const host = await import("./host.ts");
 const chat = await import("../src/chat.ts");
 const { state } = chat;
 const side = await import("../src/beside.tsx");
+const { cli, CLI_OFF } = await import("../src/drive.ts");
+const { use } = await import("../src/act.ts");
 const { instructions } = await import("../src/prompt.ts");
 await chat.start();
 const fresh = (title: string, more: object = {}) => {
@@ -84,6 +86,51 @@ await side.openBeside(fresh("Secret", { private: true }), ["https://a.example/"]
 ok("a private chat makes no folder", made().length === count && loose().length === 1 && !JSON.stringify(G.__calls).includes("Secret"), [loose(), made().length]);
 G.__tab = { ...G.__tab, id: "1", private: false };
 
+// The notice
+const { default: Panel } = await import("../src/panel.tsx");
+const { default: Full } = await import("../src/full.tsx");
+const { Settings } = await import("../src/settings.tsx");
+const cx: any = { notify() {}, useState: (v: any) => [v, () => {}], useRef: (v: any) => ({ current: v }) };
+const text = (node: any): string => (node && node.$c ? node.$c.map(text).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+const account = (at: string) => (state.accounts.claude = { state: at, who: "sam@example.com", plan: "", problem: "", ...(state.accounts.claude as any), ...{ state: at, who: "sam@example.com" } });
+const shown = (tree: any) => text(tree).includes(CLI_OFF.title);
+account("in");
+chat.newChat();
+ok("on: no notice anywhere", cli.on === true && !shown(Panel({}, cx)) && !shown(Settings({ wide: true })), cli.on);
+G.__cliOff = true;
+const before = loose().length;
+const off = fresh("Off");
+numbers = await side.openBeside(off, ["https://a.example/", "https://b.example/"], never);
+ok("off: the tabs open loose, once each", numbers.join() === "1,2" && loose().length === before + 2 && !off.folder, [numbers, loose()]);
+const site: any = { tab: "1", gone: () => "", here: () => "", front: () => true, own: false, opened: () => [], stopped: () => false, note: () => {}, steer: () => async () => {}, loading: () => false, asked: "", url: () => "https://example.com/", ask: async () => true, skillsAt: () => "", suite: new (await import("../src/suite.ts")).Suite("test") };
+const told = await use("ardia", { command: "scroll" }, site);
+ok("Claude is told what to say when it needs it", !!told.isError && /Command Line plugin is off/.test((told.content[0] as any).text) && /one line/.test((told.content[0] as any).text), told);
+let asks = 0;
+site.ask = async () => (asks++, true);
+const key = await use("ardia", { command: "press", args: ["Escape"] }, site), back = await use("ardia", { command: "back" }, site);
+ok("before it asks you anything", asks === 0 && [key, back].every((answer) => /Command Line plugin is off/.test((answer.content[0] as any).text)), [asks, key, back]);
+cli.on = null;
+const late = await use("ardia", { command: "select", args: ["@e1", "x"] }, site);
+ok("also when it only turns out then", /Command Line plugin is off/.test((late.content[0] as any).text), late);
+chat.newChat();
+ok("off: a new chat shows it", cli.on === false && shown(Panel({}, cx)));
+state.tab = { ...G.__tab, url: "ardia://plugin/ardia-sidekick/chat" };
+ok("on the chat page too", shown(Full({}, cx)));
+account("missing");
+ok("Claude Code missing: only that is shown", !shown(Panel({}, cx)));
+account("in");
+fresh("Going");
+ok("not in a chat that is going", !shown(Panel({}, cx)));
+chat.newChat();
+chat.change({ cliHidden: true });
+chat.keepChoices();
+await wait(20);
+ok("hidden for good, but still in the settings", !shown(Panel({}, cx)) && shown(Settings({ wide: true })) && JSON.parse(G.__kv.choices).cliHidden === true, G.__kv.choices);
+state.cliHidden = false;
+Panel({}, cx);
+G.__cliOff = false;
+await wait(5400);
+ok("goes away by itself once it is on", (cli.on as boolean | null) === true && !shown(Panel({}, cx)) && !shown(Settings({ wide: true })), cli.on);
 ok("Claude leaves its tabs open", /Use close_tabs only when the user asks/.test(instructions("Claude")));
 
 console.log(bad ? `${bad} FAILED` : "all passed");

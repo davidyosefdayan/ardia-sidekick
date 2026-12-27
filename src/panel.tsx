@@ -7,9 +7,10 @@ import { after } from "./after";
 import { dark as isDark } from "./look";
 import { menuModels } from "./accounts";
 import { PushButton, onInk } from "./form";
-import { MAX_ADDED, SHOWN, asking, attached, branch, busy, change, chatsHere, choose, deleteChat, dropHighlight, edit, effortNow, highlighted, leaveEdit, limitsNow, modelNow, openChat, openTabs, originOf, ours, pageOf, redraw, retry, send, showUsage, state, sticks, stop, toggleTab, usePage } from "./chat";
+import { MAX_ADDED, SHOWN, asking, attached, branch, busy, change, chatsHere, choose, deleteChat, dropHighlight, edit, effortNow, highlighted, keepChoices, leaveEdit, limitsNow, modelNow, openChat, openTabs, originOf, ours, pageOf, redraw, retry, send, showUsage, state, sticks, stop, toggleTab, usePage } from "./chat";
 import type { Added, Chat, Desk, Message } from "./chat";
 import { hostOf } from "./claude";
+import { CLI_OFF, cli, watchCli } from "./drive";
 import type { Page } from "./claude";
 import { mark } from "./logo";
 import { PROVIDERS, effortCalled, planCalled, provider } from "./providers";
@@ -997,6 +998,25 @@ export function Missing(props: { live: boolean; class?: string }) {
   );
 }
 
+// Only while Ardia's Command Line plugin is off, and until the user hides it. Setting up Claude Code comes first.
+export function Boost(props: { live: boolean; class?: string }) {
+  if (cli.on !== false || state.cliHidden || missing()) return null;
+  watchCli();
+  const hide = () => {
+    change({ cliHidden: true });
+    keepChoices();
+  };
+  return (
+    <div class={`flex flex-row items-start gap-[10px] w-[300px] max-w-full pl-[12px] pr-[6px] py-[8px] rounded-[12px] border border-foreground/5 bg-subtle ${props.class ?? ""}`}>
+      <div class="flex flex-col flex-1 min-w-0 gap-[2px]">
+        <div class="text-[13px] leading-[16px] font-medium text-foreground">{CLI_OFF.title}</div>
+        <div class="text-[12px] leading-[16px] text-muted">{CLI_OFF.note}</div>
+      </div>
+      <IconButton icon="xmark" size={10} live={props.live} onPress={hide} />
+    </div>
+  );
+}
+
 export default function Panel(_props: {}, cx: ViewContext<{}>) {
   state.redraw = () => cx.notify();
   arrive();
@@ -1045,6 +1065,7 @@ export default function Panel(_props: {}, cx: ViewContext<{}>) {
           <div class="flex-1 min-h-0 flex flex-col items-center justify-center">
             <img class="size-[56px]" src={mark(isDark())} />
             <Missing live={live} class="mt-[18px]" />
+            <Boost live={live} class="mt-[22px]" />
           </div>
         )}
         {state.settings ? null : <Permission live={live} />}

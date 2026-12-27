@@ -6,6 +6,7 @@ import { dark as isDark } from "./look";
 import { check, flip, isShown, keyOf, setUp, showSettings, signIn, signedIn, stopSigning } from "./accounts";
 import { after } from "./after";
 import { change, effortOf, modelOf, onChatPage, setUsual, state, toggleCareful, toggleSkill } from "./chat";
+import { CLI_OFF, cli, watchCli } from "./drive";
 import { Choice, Choices, Field, Group, Header, Note, PopUp, PushButton, Row, Switch, blue } from "./form";
 import { logoOf } from "./logos";
 import { allSkills, refreshSkills } from "./skills";
@@ -298,6 +299,19 @@ function Skills() {
 }
 
 // The same page beside a website and in the chat's own tab. Only the room around it differs.
+function Boosted() {
+  if (cli.on !== false) return null;
+  watchCli();
+  return (
+    <div class="flex flex-col w-full">
+      <Header text="Command Line is off" />
+      <Group>
+        <Row first title={CLI_OFF.title} note={CLI_OFF.note} />
+      </Group>
+    </div>
+  );
+}
+
 export function Settings(props: { wide?: boolean }) {
   const on = PROVIDERS.filter((of) => signedIn(of.id) && state.models[of.id].length);
   return (
@@ -310,6 +324,7 @@ export function Settings(props: { wide?: boolean }) {
               <Person key={of.id} of={of} first={index === 0} wide={props.wide} />
             ))}
           </Group>
+          <Boosted />
           {on.length ? <Header text="New chats" /> : null}
           {on.length ? <NewChats on={on} /> : null}
           <Header text="On websites" />
