@@ -7,7 +7,7 @@ import type { OpenTab } from "./beside";
 import { onInk } from "./form";
 import { asGuest, busy, change, chatsHere, mountFull, openChat, redraw, send, state, stop, toggleTab } from "./chat";
 import type { Desk } from "./chat";
-import { mention } from "./mention";
+import { mention, skillMenu } from "./mention";
 import { Changing, Elsewhere, History, IconButton, Mentions, Missing, Models, Permission, Ring, TabChip, Tabs, Talk, Usage, closeMenu, effortName, entered, lit, modelName, noteOf, steady } from "./panel";
 import { provider } from "./providers";
 import { Back, Settings, openSettings } from "./settings";
@@ -151,6 +151,8 @@ function Light(props: { seconds: number }) {
 function Start(props: { live: boolean; ready: boolean; now: number; intro: number }) {
   const recent = chatsHere().filter((chat) => chat.messages.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
   const open = mention();
+  const skills = open ? null : skillMenu();
+  const picking = open || skills;
   return (
     <div class={`${SHIFTED} flex flex-col items-center px-[14px]`}>
       <div class={topHalf()} />
@@ -166,10 +168,10 @@ function Start(props: { live: boolean; ready: boolean; now: number; intro: numbe
         </div>
         <Light seconds={props.intro} />
         <Box live={props.live} />
-        <Mentions open={open} class="left-[0px] w-[420px] max-w-full top-full mt-[8px]" />
+        <Mentions open={open} skills={skills} class="left-[0px] w-[420px] max-w-full top-full mt-[8px]" />
       </div>
       <Animated class={`relative flex flex-col mt-[16px] px-[8px] ${wide()}`} y={props.ready ? 0 : 6} opacity={props.ready ? 1 : 0} durationMs={180} easing="ease-out">
-        {(open ? [] : recent.map((chat) => ({ chat, note: noteOf(chat) }))).map(({ chat, note }) => (
+        {(picking ? [] : recent.map((chat) => ({ chat, note: noteOf(chat) }))).map(({ chat, note }) => (
           <div key={chat.id} class={`flex flex-row items-center gap-[12px] w-full h-[34px] px-[12px] rounded-[10px] ${lit("cursor-pointer hover:bg-surface-hover")}`} onClick={props.live ? () => openChat(chat) : undefined}>
             <div class="flex-1 min-w-0 truncate text-[13.5px] text-foreground">{chat.title || "New chat"}</div>
             {note ? <Icon name={note.icon} size={13} color={note.color} /> : null}
@@ -177,8 +179,8 @@ function Start(props: { live: boolean; ready: boolean; now: number; intro: numbe
           </div>
         ))}
       </Animated>
-      {open || state.menu ? null : <Missing live={props.live} class="mt-[20px]" />}
-      {open || state.menu ? null : <div class="absolute bottom-[18px] left-0 right-0 flex justify-center text-[12px] leading-[16px] text-muted">⌘E goes back to the address box</div>}
+      {picking || state.menu ? null : <Missing live={props.live} class="mt-[20px]" />}
+      {picking || state.menu ? null : <div class="absolute bottom-[18px] left-0 right-0 flex justify-center text-[12px] leading-[16px] text-muted">⌘E goes back to the address box</div>}
     </div>
   );
 }
@@ -209,7 +211,7 @@ function Reply(props: { live: boolean }) {
       <div class="relative w-full">
         <Mentions class="left-[2px] w-[420px] max-w-full bottom-full mb-[-8px]" />
         <div class="flex flex-col justify-end w-full min-h-[47.5px] max-h-[233px] px-[14.5px] pt-[13px] pb-[14.5px] overflow-hidden">
-          <Written placeholder={state.editing ? "Your message" : "Reply, @ for tabs"} look="text-[14px] leading-[20px]" row="min-h-[20px]" caret="h-[17px]" hint="text-foreground/35" />
+          <Written placeholder={state.editing ? "Your message" : "Reply, @ for tabs, / for skills"} look="text-[14px] leading-[20px]" row="min-h-[20px]" caret="h-[17px]" hint="text-foreground/35" />
         </div>
       </div>
       <div class="flex flex-row items-center w-full h-[35.5px] pb-[9.5px] px-[9px]">

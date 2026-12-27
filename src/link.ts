@@ -1,7 +1,7 @@
 import type { Call, StreamEvent } from "./claude";
 
 // One running program that answers a chat. Each of the three speaks its own language; the chat only knows this.
-export type Wanted = { session: string; model: string; effort: string; folder: string; private: boolean };
+export type Wanted = { session: string; model: string; effort: string; folder: string; private: boolean; skills?: string };
 export type Link = {
   program: string;
   args: string[];

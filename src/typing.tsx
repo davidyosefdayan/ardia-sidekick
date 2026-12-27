@@ -6,7 +6,7 @@ import { change, leaveEdit, line, newChat, onChatPage, send, state, stop, type, 
 import type { Menu } from "./chat";
 import { ending, grown, insert, named, picked, press, rows } from "./keys";
 import type { Key, Line } from "./keys";
-import { hush, mention, pickTab, steer } from "./mention";
+import { hush, hushSkill, mention, pickSkill, pickTab, skillMarks, skillMenu, steer, steerSkill } from "./mention";
 import { selected, unselect } from "./select";
 import { cut } from "./text";
 
@@ -107,17 +107,28 @@ function show(next: Line): void {
   change({});
 }
 
-// While the list of tabs is open, the arrows, Return, Tab and Escape belong to it.
+// While the list of tabs or skills is open, the arrows, Return, Tab and Escape belong to it.
 function chosen(event: Key): boolean {
   const { shift, control, alt, platform } = event.modifiers;
   if (control || alt || platform) return false;
   const open = mention();
-  if (!open?.tabs.length) return false;
-  if (event.key === "up" || event.key === "down") steer(open, event.key === "up" ? -1 : 1);
-  else if (event.key === "escape") hush();
+  if (open?.tabs.length) {
+    if (event.key === "up" || event.key === "down") steer(open, event.key === "up" ? -1 : 1);
+    else if (event.key === "escape") hush();
+    else if (event.key === "tab" || (event.key === "enter" && !shift)) {
+      if (event.held) return true;
+      pickTab(open.tabs[open.index]);
+      takeKeys(true);
+    } else return false;
+    return true;
+  }
+  const skills = skillMenu();
+  if (!skills || (event.key === "enter" && skills.whole)) return false;
+  if (event.key === "up" || event.key === "down") steerSkill(skills, event.key === "up" ? -1 : 1);
+  else if (event.key === "escape") hushSkill();
   else if (event.key === "tab" || (event.key === "enter" && !shift)) {
     if (event.held) return true;
-    pickTab(open.tabs[open.index]);
+    pickSkill(skills.skills[skills.index]);
     takeKeys(true);
   } else return false;
   return true;
@@ -137,7 +148,7 @@ export function wrote(value: string): void {
   const next = grown(before, value);
   // Between words, or an accent or a syllable that is only half typed would be torn apart. A pasted text is whole.
   const whole = value.includes("\n") || /\s/.test(value[next.caret - 1] ?? "") || value.length - before.length > 8;
-  if (!mention() && !(outgrown(value) && whole)) return;
+  if (!mention() && !skillMenu() && !(outgrown(value) && whole)) return;
   state.line = next;
   takeKeys(true);
 }
@@ -163,6 +174,7 @@ export function escape(): void {
   else if (state.sure) change({ sure: "" });
   else if (state.menu) change({ menu: null });
   else if (mention()) hush();
+  else if (skillMenu()) hushSkill();
   else if (selected()) unselect();
   else if (state.editing) leaveEdit();
   else if (state.runs.has(state.current.id)) stop();
@@ -172,8 +184,10 @@ export function escape(): void {
 
 export function submit(value: string): void {
   const open = mention();
-  if (open?.tabs.length) pickTab(open.tabs[open.index]);
-  else void send(value);
+  if (open?.tabs.length) return pickTab(open.tabs[open.index]);
+  const skills = skillMenu();
+  if (skills && !skills.whole) return pickSkill(skills.skills[skills.index]);
+  void send(value);
 }
 
 export function hearKey(event: Key): void {
@@ -185,7 +199,7 @@ export function hearKey(event: Key): void {
     const asked = state.current.messages.findLast((message) => message.role === "user");
     return asked && put(ending(asked.text));
   }
-  const mark = event.key === "backspace" && now.caret === now.anchor ? named(now.text, state.added).find((one) => one.to === now.caret) : null;
+  const mark = event.key === "backspace" && now.caret === now.anchor ? [...named(now.text, state.added), ...skillMarks(now.text)].find((one) => one.to === now.caret) : null;
   if (mark) return put(insert({ ...now, anchor: mark.from }, ""));
   const { platform, shift, control, alt } = event.modifiers;
   // With nothing picked in the box, ⌘C is for the chat above it.
@@ -250,7 +264,7 @@ export function Written(props: { placeholder: string; look: string; row: string;
     );
   }
   const shown = near(now);
-  const marks = state.added.length ? named(shown.text, state.added) : [];
+  const marks = [...(state.added.length ? named(shown.text, state.added) : []), ...skillMarks(shown.text)];
   return (
     <div class={`flex flex-col w-full min-w-0 text-foreground ${props.look}`}>
       {rows(shown, marks).map((row, index) => (

@@ -2,11 +2,16 @@ import { MAX_ADDED, change, line, openTabs, state, type } from "./chat";
 import type { Added } from "./chat";
 import { hostOf } from "./claude";
 import { named } from "./keys";
+import { enabledSkills, refreshSkills, slashes } from "./skills";
+import type { Skill } from "./skills";
 import { cut as clip } from "./text";
-import type { Line } from "./keys";
+import type { Line, Mark } from "./keys";
 
 const SHOW = 6;
+const SHOW_SKILLS = 8;
 export type Mention = { from: number; tabs: Added[]; index: number };
+// whole: the one in front is typed out already, so there is nothing left to choose and Return sends.
+export type SkillMenu = { from: number; skills: Skill[]; index: number; whole: boolean };
 
 // The word being typed after an @ that starts a word, so an email address never counts.
 export function wordAt(now: Line): { from: number; query: string } | null {
@@ -109,6 +114,71 @@ export function pickTab(tab: Added): void {
   const text = `${now.text.slice(0, word.from)}@${name}${/^\s/.test(rest) ? "" : " "}${rest}`;
   const caret = word.from + name.length + 2;
   state.added = [...others, { ...tab, name }];
+  state.line = { text, caret, anchor: caret };
+  type(text, true);
+  change({});
+}
+
+// The word being typed after a / that starts a word, so an address like https://site/path never counts.
+export function skillWordAt(now: Line): { from: number; query: string } | null {
+  if (now.caret !== now.anchor) return null;
+  const found = /(?:^|[\s(])\/([a-z0-9_-]{0,48})$/i.exec(now.text.slice(0, now.caret));
+  return found ? { from: now.caret - found[1].length - 1, query: found[1].toLowerCase() } : null;
+}
+
+function fitting({ from, query }: { from: number; query: string }): Skill[] {
+  const all = enabledSkills(state.disabledSkills);
+  if (!query) return [...all.filter((skill) => !skill.siteSpecific), ...all.filter((skill) => skill.siteSpecific)].slice(0, SHOW_SKILLS);
+  const named = all.filter((skill) => skill.name.startsWith(query));
+  // Further on in a message it can be a path, as in "go to /cart", and Return has to leave that alone. So there only names count.
+  const about = from ? [] : all.filter((skill) => !named.includes(skill) && [skill.name, ...skill.keywords].some((word) => word.toLowerCase().split(/[\s-]+/).some((part) => part.startsWith(query))));
+  return [...named, ...about].slice(0, SHOW_SKILLS);
+}
+
+export const skillMarks = (text: string): Mark[] => (text.includes("/") ? slashes(text, enabledSkills(state.disabledSkills)).map(({ from, to, name }) => ({ from, to, id: `skill:${name}` })) : []);
+
+export function skillMenu(): SkillMenu | null {
+  const at = state.skillPick;
+  const now = line();
+  const word = state.menu || !now.text.includes("/") ? null : skillWordAt(now);
+  // Going back to the end of one that is there already doesn't open the list again.
+  if (!word || (now.text[now.caret] === " " && skillMarks(now.text).some((mark) => mark.from === word.from && mark.to === now.caret))) {
+    Object.assign(at, { from: -1, closed: -1 });
+    return null;
+  }
+  // One you just put in your folder shows up as soon as you look for it.
+  if (at.from !== word.from) void refreshSkills().then((changed) => changed && change({}));
+  if (at.from !== word.from || at.query !== word.query) Object.assign(at, { ...word, index: 0 });
+  if (at.closed === word.from) return null;
+  const skills = fitting(word);
+  if (!skills.length) return null;
+  const index = Math.min(at.index, skills.length - 1);
+  return { from: word.from, skills, index, whole: skills[index].name === word.query };
+}
+
+export function steerSkill(open: SkillMenu, by: number): void {
+  state.skillPick.index = (open.index + by + open.skills.length) % open.skills.length;
+  change({});
+}
+
+export function aimSkill(index: number): void {
+  if (state.skillPick.index === index) return;
+  state.skillPick.index = index;
+  change({});
+}
+
+export function hushSkill(): void {
+  state.skillPick.closed = state.skillPick.from;
+  change({});
+}
+
+export function pickSkill(skill: Skill): void {
+  const now = line();
+  const word = skillWordAt(now);
+  if (!word) return;
+  const rest = now.text.slice(now.caret);
+  const text = `${now.text.slice(0, word.from)}/${skill.name}${/^\s/.test(rest) ? "" : " "}${rest}`;
+  const caret = word.from + skill.name.length + 2;
   state.line = { text, caret, anchor: caret };
   type(text, true);
   change({});

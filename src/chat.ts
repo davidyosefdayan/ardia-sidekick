@@ -10,7 +10,7 @@ import type { Timer } from "./after";
 import type { Ask, Site } from "./act";
 import { forgetThread, learn, recall, settle, signedIn } from "./accounts";
 import { antigravityLink } from "./antigravity";
-import { ASK, FOLDER, LineSplitter, claudeLink, inWords, lostSession, plainAnswer, promptFor, wantsPicture } from "./claude";
+import { ASK, FOLDER, LineSplitter, claudeLink, inWords, lostSession, plainAnswer, promptFor, skillBlock, wantsPicture } from "./claude";
 import type { Call, Page, Sent } from "./claude";
 import { codexLimits, codexLink } from "./codex";
 import type { Link, Wanted } from "./link";
@@ -19,6 +19,8 @@ import { recallScale } from "./size/scale";
 import { start as startProgram } from "./programs";
 import { FIRST, claudeModels, fields, isId, provider } from "./providers";
 import type { Account, Id, Model } from "./providers";
+import { enabledSkills, explicitSkills, readSkill, refreshSkills, skillHint, skillsCatalog, skillsForMessage, skillsForUrl } from "./skills";
+import type { Skill } from "./skills";
 import { MOST, changeBeside, closeBeside, numbered, openBeside, readBeside, remember, settledBeside, startBeside } from "./beside";
 import { matching, ring, unring } from "./drive";
 import { Suite } from "./suite";
@@ -47,7 +49,7 @@ export type Message = {
 };
 // Which model answers. Each chat keeps its own, so going back to one doesn't change who answers there.
 export type Choice = { provider: Id; model: string; effort: string };
-export type Chat = { id: string; pick?: Choice; title: string; named?: boolean; room?: Room; session: string; by?: Id; seen?: string; private?: boolean; beside?: string[]; from?: Origin; updatedAt: number; messages: Message[] };
+export type Chat = { id: string; pick?: Choice; title: string; named?: boolean; room?: Room; session: string; by?: Id; seen?: string; private?: boolean; beside?: string[]; skills?: string[]; from?: Origin; updatedAt: number; messages: Message[] };
 // The chat a branch came from, and how many of its messages came along.
 export type Origin = { id: string; title: string; at: number };
 // Your message that is in the reply box to be changed, and what stood there before.
@@ -129,6 +131,8 @@ type State = {
   // When Ardia last really drew the drawer. It draws nothing while its own button hides that side.
   drawn: number;
   mention: { from: number; query: string; index: number; closed: number };
+  skillPick: { from: number; query: string; index: number; closed: number };
+  disabledSkills: Record<string, boolean>;
   limits: Limits | null;
   checking: Timer | null;
   enter: (() => void) | null;
@@ -220,6 +224,8 @@ const first: State = {
   nudge: 0,
   drawn: 0,
   mention: { from: -1, query: "", index: 0, closed: -1 },
+  skillPick: { from: -1, query: "", index: 0, closed: -1 },
+  disabledSkills: {},
   limits: null,
   checking: null,
   enter: null,
@@ -526,7 +532,13 @@ export function choose(next: { provider?: Id; model?: string; effort?: string })
 }
 
 export function keepChoices(): void {
-  set("choices", { ...state.last, usual: state.usual, side: state.side }).catch(() => {});
+  set("choices", { ...state.last, usual: state.usual, side: state.side, disabledSkills: state.disabledSkills }).catch(() => {});
+}
+
+export function toggleSkill(name: string): void {
+  const { [name]: off, ...others } = state.disabledSkills;
+  change({ disabledSkills: off ? others : { ...others, [name]: true } });
+  keepChoices();
 }
 
 // What the reply box goes back to when you leave a message as it was.
@@ -645,8 +657,10 @@ function helperFor(chat: Chat): Helper {
   const by = pick.provider;
   const effort = effortOf(pick);
   const secret = chat.private === true;
+  // Antigravity has no tool to read one with.
+  const skills = by === "antigravity" ? "" : skillsCatalog(enabledSkills(state.disabledSkills));
   // One that keeps a record can't go on once the chat is in a private window.
-  const key = `${by} ${pick.model} ${effort} ${secret}`;
+  const key = `${by} ${pick.model} ${effort} ${secret} ${skills}`;
   const old = state.helpers.get(chat.id);
   if (old && !old.dead && (old.run || old.key === key)) {
     if (!old.run) rest(old);
@@ -657,16 +671,16 @@ function helperFor(chat: Chat): Helper {
   // Each keeps its own memory of a chat. Someone new in it gets what was said so far along with the question.
   if (chat.session && (chat.by ?? "claude") !== by) {
     erase({ session: chat.session, by: chat.by });
-    Object.assign(chat, { session: "", seen: undefined, room: undefined });
+    Object.assign(chat, { session: "", seen: undefined, room: undefined, skills: undefined });
   }
   // Nothing is kept of a private chat, so a new run is told what was said so far, and the record from before goes.
   if (secret && chat.session) {
     if (!old) erase({ session: chat.session, by });
-    Object.assign(chat, { session: "", seen: undefined, room: undefined });
+    Object.assign(chat, { session: "", seen: undefined, room: undefined, skills: undefined });
   }
   chat.by = by;
   const { storageDir } = paths() as { storageDir: string };
-  const link = LINKS[by]({ session: chat.session, model: modelOf(pick)?.full ?? pick.model, effort, folder: `${storageDir}/${FOLDER}`, private: secret });
+  const link = LINKS[by]({ session: chat.session, model: modelOf(pick)?.full ?? pick.model, effort, folder: `${storageDir}/${FOLDER}`, private: secret, skills });
   const helper: Helper = { link, by, chat, key, pid: 0, dead: false, run: null, stderr: "", splitter: new LineSplitter(), rest: null, ready: Promise.resolve(), tools: Promise.resolve(), naming: false, named: 0 };
   state.helpers.set(chat.id, helper);
   helper.ready = launch(helper);
@@ -731,6 +745,7 @@ function fail(run: Run, text: string): void {
     run.retried = true;
     run.chat.session = "";
     run.chat.seen = undefined;
+    run.chat.skills = undefined;
     if (run.helper) {
       run.helper.run = null;
       retire(run.helper);
@@ -862,6 +877,11 @@ function siteFor(run: Run): Site {
       const steps = (run.reply.steps ??= []);
       if (steps.at(-1) !== step) steps.push(step);
       follow(run.chat);
+    },
+    readSkill: (name, file) => readSkill(name, file, state.disabledSkills),
+    skillsAt(urls) {
+      const here = enabledSkills(state.disabledSkills);
+      return skillHint(unheard(run.chat, [...new Set(urls.flatMap((url) => skillsForUrl(here, url)))]));
     },
   };
 }
@@ -1022,7 +1042,7 @@ function gone(helper: Helper, _event: Exited): void {
   helper.dead = true;
   cancel(helper.rest);
   if (state.helpers.get(helper.chat.id) === helper) state.helpers.delete(helper.chat.id);
-  if (lostSession(helper.stderr)) Object.assign(helper.chat, { session: "", seen: undefined });
+  if (lostSession(helper.stderr)) Object.assign(helper.chat, { session: "", seen: undefined, skills: undefined });
   if (helper.run && !helper.run.stopped) fail(helper.run, helper.stderr.trim() || `${provider(helper.by).name} stopped before it could finish.`);
 }
 
@@ -1073,6 +1093,13 @@ async function go(run: Run): Promise<void> {
   }
 }
 
+// Each skill is mentioned once in a chat: whoever answers remembers it.
+function unheard(chat: Chat, skills: Skill[]): Skill[] {
+  const fresh = skills.filter((skill) => !chat.skills?.includes(skill.name));
+  if (fresh.length) chat.skills = [...(chat.skills ?? []), ...fresh.map((skill) => skill.name)];
+  return fresh;
+}
+
 // What went along with a question, so that trying again sends the same.
 const sent = new WeakMap<Message, Asked>();
 
@@ -1118,9 +1145,20 @@ async function ask(text: string, along: Asked): Promise<void> {
   const still = tab ? pages.picture(tab) : Promise.resolve(null);
   const seeing = wantsPicture(text) ? still : Promise.resolve(null);
   const visiting = Promise.all(added.map(async (tab) => ({ page: tab, read: await pages.readTab(tab.id) })));
+  void refreshSkills();
   const prompt = async () => {
     const [read, tabs, shown] = await Promise.all([reading, visiting, seeing]);
-    const all: Sent = { page: null, highlight, earlier: earlier(chat), tabs, own: numbered(chat).map(({ number, tab }) => ({ number, url: tab.url })) };
+    const here = enabledSkills(state.disabledSkills);
+    const called = explicitSkills(here, text);
+    let skills = "";
+    // Antigravity has no tool to read one with, so those you call go along whole. By now you may be in another chat, with another model.
+    const whole = run.helper?.by === "antigravity";
+    if (whole) skills = called.map((skill) => skillBlock(skill.name, skill.body)).join("\n\n");
+    else {
+      const fitting = skillsForMessage(here, text, [...(page ? [page.url] : []), ...added.map((one) => one.url)]);
+      skills = skillHint(unheard(chat, fitting.filter((skill) => !called.includes(skill))), called);
+    }
+    const all: Sent = { page: null, highlight, earlier: earlier(chat), tabs, own: numbered(chat).map(({ number, tab }) => ({ number, url: tab.url })), skills };
     if (page && !read) all.page = "unreadable";
     else if (read) {
       run.seen = `${read.url} ${mark(read.text)}`;
@@ -1131,6 +1169,7 @@ async function ask(text: string, along: Asked): Promise<void> {
     if (others && !reply.steps?.some((step) => step.includes("other tab"))) (reply.steps ??= []).push(others === 1 ? "Read 1 other tab" : `Read ${others} other tabs`);
     const picture = shown === pages.PRIVATE ? null : shown;
     if (picture) (reply.steps ??= []).push(LOOKED);
+    if (whole) for (const step of called.map((skill) => `Used skill: ${skill.name}`)) if (!reply.steps?.includes(step)) (reply.steps ??= []).push(step);
     return { text: promptFor(text, page, all), picture };
   };
   const run: Run = { chat, reply, asked: text, home: state.tab?.id ?? null, ring: null, suite: new Suite(`claude-${chat.id}`), others: new Map(), held: new Set(), heldKey: "", heldAt: 0, tab, cut: false, free, still, asking: null, helper: null, ask: prompt, stopped: false, seen: "", retried: false, blocks: [] };
@@ -1210,7 +1249,7 @@ async function amend(text: string, { message }: Editing): Promise<void> {
     if (helper) retire(helper);
     // Whoever answers still remembers the old question, so the chat goes on with a new memory of what came before it.
     if (chat.session) erase(chat);
-    Object.assign(chat, { session: "", seen: undefined, room: undefined });
+    Object.assign(chat, { session: "", seen: undefined, room: undefined, skills: undefined });
     shorten(chat, at);
     if (!at && !chat.from) Object.assign(chat, { title: "", named: undefined });
   }
@@ -1338,9 +1377,11 @@ export async function start(): Promise<void> {
   if (early) save();
   const kept = fields(choices);
   state.side = kept.side !== false;
+  state.disabledSkills = Object.fromEntries(Object.entries(fields(kept.disabledSkills)).filter((one): one is [string, true] => one[1] === true));
   state.last = pickIn(kept) ?? state.last;
   state.usual = pickIn(kept.usual);
   Object.assign(state, state.last);
   seat();
+  void refreshSkills(true).then((changed) => changed && soon());
   redraw();
 }

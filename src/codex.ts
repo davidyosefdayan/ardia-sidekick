@@ -40,7 +40,7 @@ export function codexLimits(value: unknown, before: Limits | null = null): Limit
   return { at: Date.now(), plan: words(data.planType) || before?.plan || "", five, week, own: {} };
 }
 
-export function codexLink({ session, model, effort, folder, private: hidden }: Wanted): Link {
+export function codexLink({ session, model, effort, folder, private: hidden, skills }: Wanted): Link {
   let thread = "";
   let turn = 100;
   let waiting: string | null = null;
@@ -51,7 +51,7 @@ export function codexLink({ session, model, effort, folder, private: hidden }: W
     { type: "text", text: picture ? `(The picture is what the user sees on their screen now.)\n\n${text}` : text, text_elements: [] },
   ];
   const begin = (servers: string[]) => {
-    const same = { model, cwd: folder, approvalPolicy: "never", sandbox: "read-only", baseInstructions: instructions("Codex"), config: bare(servers) };
+    const same = { model, cwd: folder, approvalPolicy: "never", sandbox: "read-only", baseInstructions: instructions("Codex", skills), config: bare(servers) };
     return session
       ? say({ method: "thread/resume", id: "thread", params: { ...same, threadId: session, excludeTurns: true } })
       : say({ method: "thread/start", id: "thread", params: { ...same, ephemeral: hidden, serviceName: "ardia_sidekick", dynamicTools: TOOLS.map((tool) => ({ type: "function", ...tool })) } });

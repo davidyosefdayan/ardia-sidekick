@@ -21,7 +21,8 @@ import { Back, Mark, Settings, openSettings, openSetup } from "./settings";
 import { BORN, RULER, ruled, scaled } from "./size/scale";
 import { cut } from "./text";
 import { clock, day, span } from "./time";
-import { aim, mention, pickTab } from "./mention";
+import { aim, aimSkill, mention, pickSkill, pickTab, skillMenu } from "./mention";
+import type { Skill } from "./skills";
 import { Written, box, choices, freshChat, handOver, openMenu, submit, takeKeys, wrote } from "./typing";
 import { left, short } from "./usage";
 
@@ -236,6 +237,7 @@ function Sent(props: { message: Message; live: boolean; big?: boolean }) {
 
 const STEPS: [RegExp, string][] = [
   [/^Read/, "doc.plaintext"],
+  [/^Used skill/, "sparkles"],
   [/^Looked/, "eye"],
   [/^(Searched|Opened|Switched|Changed)/, "globe"],
   [/^Closed/, "xmark"],
@@ -746,28 +748,53 @@ export function Ring(props: { live: boolean }) {
   );
 }
 
-// The open tabs, while an @ is being typed.
+// The open tabs (while @ is typed) or available skills (while / is typed).
 const MOST_TABS = "That’s the most tabs for one message";
-export function Mentions(props: { class: string; open?: ReturnType<typeof mention> }) {
+export function Mentions(props: { class: string; open?: ReturnType<typeof mention>; skills?: ReturnType<typeof skillMenu> }) {
   const open = props.open !== undefined ? props.open : mention();
-  if (!open) return null;
-  const pick = (tab: Added) => {
-    pickTab(tab);
+  if (open) {
+    const pick = (tab: Added) => {
+      pickTab(tab);
+      takeKeys(true);
+    };
+    return (
+      <Sheet ready class={props.class}>
+        <Label text={open.tabs.length ? "Open tabs" : MOST_TABS} />
+        {open.tabs.map((tab, index) => (
+          <div
+            key={tab.id}
+            class={`flex flex-row items-center gap-[8px] w-full h-[32px] px-[9px] rounded-[8px] cursor-pointer ${index === open.index ? "bg-selected" : ""}`}
+            onHover={(event: { hovered: boolean }) => event.hovered && aim(index)}
+            onClick={() => pick(tab)}
+          >
+            <Favicon url={tab.url} favicon={tab.favicon ?? undefined} title={tab.title} size={16} />
+            <div class="flex-1 min-w-0 truncate text-[13px] text-foreground">{tab.title}</div>
+            <div class={`shrink-0 max-w-[45%] truncate text-[13px] ${index === open.index ? "text-foreground" : "text-muted"}`}>{hostOf(tab.url)}</div>
+          </div>
+        ))}
+      </Sheet>
+    );
+  }
+  const skills = props.skills !== undefined ? props.skills : skillMenu();
+  if (!skills) return null;
+  const pick = (skill: Skill) => {
+    pickSkill(skill);
     takeKeys(true);
   };
   return (
     <Sheet ready class={props.class}>
-      <Label text={open.tabs.length ? "Open tabs" : MOST_TABS} />
-      {open.tabs.map((tab, index) => (
+      <Label text="Skills" />
+      {skills.skills.map((skill, index) => (
         <div
-          key={tab.id}
-          class={`flex flex-row items-center gap-[8px] w-full h-[32px] px-[9px] rounded-[8px] cursor-pointer ${index === open.index ? "bg-selected" : ""}`}
-          onHover={(event: { hovered: boolean }) => event.hovered && aim(index)}
-          onClick={() => pick(tab)}
+          key={skill.name}
+          class={`flex flex-row items-center gap-[8px] w-full h-[32px] px-[9px] rounded-[8px] cursor-pointer ${index === skills.index ? "bg-selected" : ""}`}
+          onHover={(event: { hovered: boolean }) => event.hovered && aimSkill(index)}
+          onClick={() => pick(skill)}
         >
-          <Favicon url={tab.url} favicon={tab.favicon ?? undefined} title={tab.title} size={16} />
-          <div class="flex-1 min-w-0 truncate text-[13px] text-foreground">{tab.title}</div>
-          <div class={`shrink-0 max-w-[45%] truncate text-[13px] ${index === open.index ? "text-foreground" : "text-muted"}`}>{hostOf(tab.url)}</div>
+          <Icon name="sparkles" size={13} color={index === skills.index ? "accent" : "muted"} />
+          <div class="shrink-0 text-[13px] font-medium text-foreground">{`/${skill.name}`}</div>
+          <div class={`flex-1 min-w-0 truncate text-[12px] ${index === skills.index ? "text-foreground/80" : "text-muted"}`}>{skill.description}</div>
+          {skill.siteSpecific ? <div class="shrink-0 text-[11px] text-muted">Site</div> : null}
         </div>
       ))}
     </Sheet>
@@ -866,7 +893,7 @@ function Composer(props: { live: boolean }) {
   const highlight = state.editing ? null : highlighted();
   const running = busy();
   const ready = state.draft.trim().length > 0;
-  const placeholder = state.editing ? "Your message" : highlight ? "Ask about what you highlighted" : state.current.messages.length ? "Reply, @ for tabs" : page ? "Ask about this page or anything else" : "Ask anything";
+  const placeholder = state.editing ? "Your message" : highlight ? "Ask about what you highlighted" : state.current.messages.length ? "Reply, @ for tabs, / for skills" : page ? "Ask about this page, or / for skills" : "Ask anything, or / for skills";
   return (
     <div class="shrink-0 px-[10px] pb-[10px]">
       <div class="relative w-full rounded-[18px]">

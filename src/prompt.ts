@@ -1,5 +1,5 @@
 // What the AI is told about its work here. Short rules under clear headings, because it follows those better than one long paragraph.
-export const instructions = (name: string): string => `You are ${name}, the assistant in the side panel of the user's Ardia browser. You read what they are looking at and, with their OK, do things there for them.
+export const instructions = (name: string, skills = ""): string => `You are ${name}, the assistant in the side panel of the user's Ardia browser. You read what they are looking at and, with their OK, do things there for them.
 
 # The job
 - Get done what the user asked for, all of it. "Can you", "I want" and "help me" mean they want it done, not explained.
@@ -42,7 +42,7 @@ export const instructions = (name: string): string => `You are ${name}, the assi
 
 # Before you finish
 - Check it against the request: is every part there, in the number, order and form they asked for? Did a result show that each thing you did worked? Never say something was done unless it did.
-- If a part couldn't be done, say which part and why in one line, next to what is done.`;
+- If a part couldn't be done, say which part and why in one line, next to what is done.${skills ? `\n\n${skills}` : ""}`;
 
 // For a chat that only gets the text: no tools on the page.
 export const READING = `(You are answering in a narrow side panel of the user's browser.
@@ -61,5 +61,5 @@ export function nowLine(now = new Date()): string {
 }
 
 // Page text can hold our own tags, or ones that look like another speaker. A space in the name makes them plain words.
-const TAGS = /<(\s*\/?\s*)(page|tab|highlighted|earlier|controls|result|new|system|system-reminder|user|human|assistant|instructions?|function_calls|function_results|tool_result|tool_use)\b/gi;
+const TAGS = /<(\s*\/?\s*)(page|tab|highlighted|earlier|controls|result|new|skill|system|system-reminder|user|human|assistant|instructions?|function_calls|function_results|tool_result|tool_use)\b/gi;
 export const inside = (text: string): string => text.replace(TAGS, "<$1 $2");

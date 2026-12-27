@@ -5,9 +5,10 @@ import { open } from "ardia/tabs";
 import { dark as isDark } from "./look";
 import { check, flip, isShown, keyOf, setUp, showSettings, signIn, signedIn, stopSigning } from "./accounts";
 import { after } from "./after";
-import { change, effortOf, modelOf, onChatPage, setUsual, state } from "./chat";
+import { change, effortOf, modelOf, onChatPage, setUsual, state, toggleSkill } from "./chat";
 import { Choice, Choices, Field, Group, Header, Note, PopUp, PushButton, Row, Switch, blue } from "./form";
 import { logoOf } from "./logos";
+import { allSkills, refreshSkills } from "./skills";
 import { smudge, smudgeSize } from "./smudge";
 import { PROVIDERS, effortCalled, provider } from "./providers";
 import type { Account, Id, Model, Provider } from "./providers";
@@ -255,6 +256,7 @@ function Models(props: { of: Provider; named: boolean; first: boolean }) {
 
 export function openSettings(): void {
   showSettings();
+  void refreshSkills(true).then((changed) => changed && change({}));
   if (!state.keys) takeKeys();
 }
 
@@ -273,6 +275,24 @@ export function Back() {
     <div class={`flex flex-row items-center gap-[7px] h-[28px] pl-[7px] pr-[10px] rounded-[8px] cursor-pointer hover:bg-surface-hover`} onClick={leave}>
       <Icon name="chevron.left" size={11} color="muted" />
       <div class="text-[13px] font-semibold text-foreground">Settings</div>
+    </div>
+  );
+}
+
+function Skills() {
+  return (
+    <div class="flex flex-col w-full">
+      <Header text="Skills" note="Short guides for one job or one website. Type / to call one. Otherwise they're used when they fit." />
+      <Group>
+        {allSkills().map((skill, index) => (
+          <Row key={skill.name} first={index === 0} title={`/${skill.name}`} more={skill.source === "user" ? "Yours" : skill.siteSpecific ? "Site" : ""} note={skill.description} onPress={() => toggleSkill(skill.name)}>
+            <Switch on={!state.disabledSkills[skill.name]} />
+          </Row>
+        ))}
+      </Group>
+      <div class="px-[13px] pt-[8px]">
+        <Note text="To add your own, put its folder with a SKILL.md in ~/.config/ardia/sidekick/skills." />
+      </div>
     </div>
   );
 }
@@ -296,6 +316,7 @@ export function Settings(props: { wide?: boolean }) {
           {on.map((of, index) => (
             <Models key={of.id} of={of} named={on.length > 1} first={index === 0} />
           ))}
+          <Skills />
         </div>
       </div>
     </div>

@@ -17,6 +17,13 @@ Press ⌘E, ask about the page, get on with your day.
 That's one question: *"check the top 5 on hacker news, open each one in its own tab, then give me 2 lines on each: what it is
 and if its worth my time"*. The tabs it opened sit right next to the answer.
 
+## It knows its way around
+
+Type `/` for a skill: `/summarize`, `/compare`, `/extract`, `/draft-reply`, `/fact-check` or `/deep-research`. It also knows GitHub, Gmail,
+Google Docs, YouTube and Amazon, and gets those guides out by itself when you're there. Turn off what you don't want in the settings.
+
+To add your own, put its folder, with a `SKILL.md` in it, in `~/.config/ardia/sidekick/skills`.
+
 ## It sees what you see
 
 Not only the words on a page. Photos, charts, colours and layout too.
@@ -100,12 +107,14 @@ To remove it, turn it off in Settings › Plugins and move the folder `~/.config
 | --- | --- |
 | Tabs, page access | To read the page you ask about, and to click and type after your Allow |
 | Programs: `claude`, `codex`, `agy`, `ardia` | They write the answers and run Ardia's page commands |
-| Files and storage | To keep your last 100 chats on this Mac |
+| Files and storage | To keep your last 100 chats on this Mac, and to read skills you add yourself |
 | Clipboard | To copy an answer and paste into the box |
 | Shortcuts, interface | ⌘E, the drawer and the chat page |
 
 - **Nothing is sent until you press Return.** Then the page's text goes to the company whose model you picked, through its own
   program and your own sign-in. There's no Sidekick server, and it collects nothing.
+- **Only its own skills.** It comes with a few short guides, like how to read a Google Doc in full. The skills of your other agents are
+  left alone. If you add one of your own, its name and description go along with your questions.
 - **It never sees your password or key.** You sign in with Claude Code itself.
 - **It stays out of private boxes.** Passwords, codes, cards, bank and ID numbers. The code checks that, not just the model.
 - **Private windows stay private.** They have their own drawer, chats and list. Nothing there is written down, and it's all gone when

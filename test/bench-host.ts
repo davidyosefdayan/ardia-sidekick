@@ -162,9 +162,9 @@ export const current = () => {
   return host.current();
 };
 
-export const readText = async () => {
-  bump("clipboard.readText");
-  return host.readText();
+export const readText = async (path?: string) => {
+  bump(path === undefined ? "clipboard.readText" : "fs.readText");
+  return host.readText(path);
 };
 export const writeText = async (t: string) => {
   bump("clipboard.writeText");

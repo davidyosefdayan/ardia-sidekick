@@ -12,11 +12,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const wanted = process.argv.slice(2);
 const live = wanted.includes("--live");
 const only = wanted.filter((word) => !word.startsWith("--"));
-const FREE = ["care", "review", "flow", "names", "restart", "drive", "providers", "look", "branch", "md", "draw", "select", "size", "fixes", "private", "storage", "optimize"];
+const FREE = ["care", "review", "flow", "names", "restart", "drive", "providers", "look", "branch", "md", "draw", "select", "size", "fixes", "private", "storage", "optimize", "skills"];
 const LIVE = {
   page: [""],
   act: ["suite", "feed", "hands", "allow", "deny", "trap", "secret", "see", "switch", "left", "go"],
-  chat: ["page", "highlight", "tabs", "stop", "lost", "web", "safe", "names", "usage", "column", "branch"],
+  chat: ["page", "highlight", "tabs", "stop", "lost", "web", "safe", "names", "usage", "column", "branch", "skills"],
 };
 
 const esbuild = [join(here, "../node_modules/.bin/esbuild"), join(homedir(), ".config/ardia/plugins/cli/libexec/esbuild")].find(existsSync);

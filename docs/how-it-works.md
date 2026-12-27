@@ -20,6 +20,17 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
 - Ardia drops clicks and hovers that arrive while a view is being redrawn. While the pointer is on a button or a menu is open,
   a running answer is drawn 4 times a second instead of 30 (`steady` in `src/panel.tsx`), so Stop works at the first click.
 - Type @ to add an open tab: arrows choose, Return adds (Ardia keeps Tab for itself), Escape closes the list (`src/mention.ts`). Up to 4 tabs.
+- Type / for a skill, a short guide for one job or one website. The list works like the one for tabs, and Return sends when the name is
+  typed out. Further on in a message only names count, so a path like /cart is left alone.
+  - `src/builtins.ts` has the ones that come along. They may only name tools and commands that Sidekick has: `src/suite.ts` turns
+    the rest away, and `test/skills.test.ts` checks every one of them.
+  - Your own go in `~/.config/ardia/sidekick/skills`, a folder each with a `SKILL.md`, and take the place of a built-in one with the same
+    name. Skills of other agents (`~/.claude/skills`, `~/.agents/skills`) aren't read: they need a shell, and 55 of them made the
+    instructions that go along with every question six times as long. Ardia's own skill is one of those too.
+  - Claude always has the names and descriptions of the general ones. Those for a site are mentioned once in a chat, when you're on that
+    site or name it. It reads the guide itself with `read_skill` only when it needs it (`src/skills.ts`).
+  - Turning one on or off, or changing your folder, starts Claude Code anew with the next question, because its instructions changed.
+  - Antigravity has no tools here, so it only gets the ones you call, whole.
 - Claude can open a website in a new tab or switch to an open one, and carries on there. A site you name yourself opens at
   once; any other address is shown to you first. Ardia's blue ring marks a tab only while Claude opens, clicks or types in
   it, and goes away when the answer ends. Reading a page never shows it. The ring, the tab's name and

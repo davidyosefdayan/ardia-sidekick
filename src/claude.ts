@@ -11,7 +11,7 @@ export const FOLDER = "chat";
 const MAX_LINE = 4 * 1024 * 1024;
 
 export type Page = { url: string; title: string; favicon: string | null; name?: string };
-export type Sent = { page: { url: string; title: string; text: string; length: number } | "same" | "unreadable" | null; highlight: string; earlier: string; tabs: { page: Page; read: { url: string; title: string; text: string; length: number } | null }[]; own?: { number: number; url: string }[] };
+export type Sent = { page: { url: string; title: string; text: string; length: number } | "same" | "unreadable" | null; highlight: string; earlier: string; tabs: { page: Page; read: { url: string; title: string; text: string; length: number } | null }[]; own?: { number: number; url: string }[]; skills?: string };
 export type StreamEvent =
   | { kind: "session"; id: string }
   | { kind: "text"; text: string }
@@ -82,6 +82,15 @@ export const TOOLS = [
     required: ["command"],
   },
   { name: "press_return", description: "Press Return in one box, for example to search or send. The user is asked first.", properties: { ref: number }, required: ["ref"] },
+  {
+    name: "read_skill",
+    description: "Read a skill's full instructions before following its workflow. Pass the skill's name from the available skills list or a skill hint. Optionally pass file for a relative reference inside that skill's folder.",
+    properties: {
+      name: { type: "string", description: "The skill name, such as summarize or github" },
+      file: { type: "string", description: "Optional relative file inside that skill's folder, such as references/extra.md" },
+    },
+    required: ["name"],
+  },
 ].map(({ name, description, properties, required }) => ({ name, description, inputSchema: { type: "object", properties, required } }));
 const toolName = (name: string) => `mcp__${SERVER}__${name}`;
 
@@ -89,7 +98,7 @@ export type Call = { request: string; id: unknown; method: string; name: string;
 
 type Fields = { [key: string]: unknown };
 
-export function claudeArgs(options: { session: string; model: string; effort: string; private?: boolean }): string[] {
+export function claudeArgs(options: { session: string; model: string; effort: string; private?: boolean; skills?: string }): string[] {
   const args = [
     "-p",
     "--input-format",
@@ -117,7 +126,7 @@ export function claudeArgs(options: { session: string; model: string; effort: st
     options.model,
     // In place of Claude Code's own, which is about writing code: the answers are as good, and each question costs about 2,800 tokens less.
     "--system-prompt",
-    `${instructions("Claude")}\n\nThe user picked your model in the chat: ${options.model}.`,
+    `${instructions("Claude", options.skills)}\n\nThe user picked your model in the chat: ${options.model}.`,
   ];
   if (options.effort) args.push("--effort", options.effort);
   // Nothing of a private chat is ever written down, so there is nothing to go back to either.
@@ -145,6 +154,7 @@ export function controlsBlock(list: Controls): string {
 
 export const resultBlock = (text: string): string => `<result>\n${inside(text)}\n</result>`;
 export const newBlock = (text: string): string => `<new>\n${inside(text)}\n</new>`;
+export const skillBlock = (name: string, text: string): string => `<skill name="${attribute(name)}">\n${text}\n</skill>`;
 
 export function promptFor(text: string, page: Page | null, sent: Sent): string {
   const parts: string[] = [nowLine()];
@@ -163,6 +173,7 @@ export function promptFor(text: string, page: Page | null, sent: Sent): string {
   }
   if (sent.own?.length) parts.push(`(Tabs you opened that are open now: ${sent.own.map(({ number, url }) => `${number} is ${attribute(hostOf(url))}`).join(", ")}.)`);
   if (sent.highlight) parts.push(`<highlighted>\n${inside(sent.highlight)}\n</highlighted>`);
+  if (sent.skills) parts.push(sent.skills);
   parts.push(text);
   return parts.join("\n\n");
 }
@@ -321,9 +332,9 @@ export function lostSession(text: string): boolean {
   return /no conversation found/i.test(text);
 }
 
-export const claudeLink = ({ session, model, effort, private: hidden }: Wanted): Link => ({
+export const claudeLink = ({ session, model, effort, private: hidden, skills }: Wanted): Link => ({
   program: PROGRAM,
-  args: claudeArgs({ session, model, effort, private: hidden }),
+  args: claudeArgs({ session, model, effort, private: hidden, skills }),
   open: () => helloLine() + limitsLine(),
   hear: parseEvent,
   ask: messageLine,

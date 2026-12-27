@@ -1,5 +1,5 @@
 import { nap } from "./after";
-import { controlsBlock, hostOf, newBlock, pageBlock, resultBlock } from "./claude";
+import { controlsBlock, hostOf, newBlock, pageBlock, resultBlock, skillBlock } from "./claude";
 import type { Control, Deed, Outcome } from "./hands";
 import { address, history, named, saidIt } from "./drive";
 import type { Candidate } from "./drive";
@@ -13,7 +13,7 @@ import { numbered, order, short } from "./suite";
 import type { Order, Suite, Thing, Told } from "./suite";
 
 export type Ask = Omit<Deed, "action"> & { action: Deed["action"] | "open" | "switch" | "press" | "other"; title?: string; control: Control; site: string; at: number; answer: (yes: boolean) => void };
-export type Site = { tab: string; gone: () => string; here: () => string; front: () => boolean; still: () => Promise<string | null>; ask: (ask: Omit<Ask, "at" | "answer">) => Promise<boolean>; loading: () => boolean; asked: string; tabFor: (words: string) => Candidate | null; go: (to: { url: string; id?: string }) => Promise<{ problem: string; behind: boolean }>; steer: () => Promise<unknown>; own: boolean; at: <T>(number: number, job: (there: Site) => Promise<T>) => Promise<T | null>; beside: (urls: string[]) => Promise<number[]>; readBeside: (number: number) => Promise<PageText | null>; opened: () => { number: number; url: string; title: string }[]; change: (number: number, url: string) => Promise<boolean>; shut: (number: number) => Promise<boolean>; stopped: () => boolean; suite: Suite; url: () => string; tabs: () => Candidate[]; note: (step: string) => void };
+export type Site = { tab: string; gone: () => string; here: () => string; front: () => boolean; still: () => Promise<string | null>; ask: (ask: Omit<Ask, "at" | "answer">) => Promise<boolean>; loading: () => boolean; asked: string; tabFor: (words: string) => Candidate | null; go: (to: { url: string; id?: string }) => Promise<{ problem: string; behind: boolean }>; steer: () => Promise<unknown>; own: boolean; at: <T>(number: number, job: (there: Site) => Promise<T>) => Promise<T | null>; beside: (urls: string[]) => Promise<number[]>; readBeside: (number: number) => Promise<PageText | null>; opened: () => { number: number; url: string; title: string }[]; change: (number: number, url: string) => Promise<boolean>; shut: (number: number) => Promise<boolean>; stopped: () => boolean; suite: Suite; url: () => string; tabs: () => Candidate[]; note: (step: string) => void; readSkill: (name: string, file: string) => Promise<{ skill: string; text: string } | { error: string }>; skillsAt: (urls: string[]) => string };
 type Answer = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError?: boolean };
 
 export const LOOKED = "Looked at the page";
@@ -104,8 +104,15 @@ async function visit(name: string, input: Record<string, unknown>, site: Site): 
   if (problem) return no(problem);
   site.note(behind ? (tab ? `Went on with ${host}` : `Opened ${host} in the background`) : tab ? `Switched to ${host}` : `Opened ${host}`);
   await settled(site);
-  if (behind) return say(`The user is somewhere else now, so ${host} stays in the background. Reading, looking and scrolling work on it there, so carry on. Only clicking and typing wait until they go to that tab.`);
-  return say(`Done: ${host} is in front of the user now, and the other tools work on that page. If they asked for more than this, carry on with read_page or look. If not, just say it's open.`);
+  const skills = also(site, [to.url]);
+  if (behind) return say(`The user is somewhere else now, so ${host} stays in the background. Reading, looking and scrolling work on it there, so carry on. Only clicking and typing wait until they go to that tab.${skills}`);
+  return say(`Done: ${host} is in front of the user now, and the other tools work on that page. If they asked for more than this, carry on with read_page or look. If not, just say it's open.${skills}`);
+}
+
+// A site that was just opened can have a skill of its own.
+function also(site: Site, urls: string[]): string {
+  const skills = site.skillsAt(urls);
+  return skills && `\n\n${skills}`;
 }
 
 // Several sites at once, in background tabs beside the chat. One question lists every address the user didn't name.
@@ -118,7 +125,7 @@ async function openTabs(input: Record<string, unknown>, site: Site): Promise<Ans
   const numbers = await site.beside(all.map((to) => to.url));
   if (!numbers.length) return no("The tabs couldn't be opened.");
   site.note(numbers.length === 1 ? `Opened ${hosts} in a new tab` : `Opened ${numbers.length} tabs: ${hosts}`);
-  return say(`Opened in the background, and shown beside the chat: ${numbers.map((number, at) => `${number} is ${hostOf(all[at].url)}`).join(", ")}. To know what's on one, call read_page with its number as tab. If they only asked to open them, just say they're open.`);
+  return say(`Opened in the background, and shown beside the chat: ${numbers.map((number, at) => `${number} is ${hostOf(all[at].url)}`).join(", ")}. To know what's on one, call read_page with its number as tab. If they only asked to open them, just say they're open.${also(site, all.map((to) => to.url))}`);
 }
 
 type To = NonNullable<ReturnType<typeof address>>;
@@ -343,6 +350,13 @@ async function suite(input: Record<string, unknown>, site: Site, most = 0): Prom
 }
 
 export async function use(name: string, input: Record<string, unknown>, site: Site): Promise<Answer> {
+  if (name === "read_skill") {
+    if (site.stopped()) return no("The user stopped this.");
+    const got = await site.readSkill(String(input.name ?? ""), String(input.file ?? "").trim());
+    if ("error" in got) return no(got.error);
+    site.note(`Used skill: ${got.skill}`);
+    return say(skillBlock(got.skill, got.text));
+  }
   if (name === "open_site" || name === "switch_tab") return visit(name, input, site);
   if (name === "open_tabs") return openTabs(input, site);
   if (name === "change_tabs") return changeTabs(input, site);

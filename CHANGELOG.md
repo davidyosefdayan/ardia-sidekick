@@ -1,5 +1,12 @@
 # What's new
 
+## Next
+
+**New**
+
+- Skills: short guides Sidekick follows. Type / to pick one, like /summarize, /compare or /fact-check. For GitHub, Gmail, Google Docs and
+  Sheets, YouTube and Amazon it gets the right one out by itself. Turn them on and off in the settings, or add your own.
+
 ## 1.3.0
 
 The first public version.
