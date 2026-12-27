@@ -14,17 +14,21 @@ let ardiaMissingUntil = 0;
 // Someone just added a program and asks to look again.
 export function lookAgain(): void {
   cachedPlaces = null;
+  ardiaAgain();
+}
+export function ardiaAgain(): void {
   ardiaMissingUntil = 0;
 }
 
 export const notFound = (error: unknown): boolean => /wasn't found on PATH|ENOENT/i.test(error instanceof Error ? error.message : String(error));
 
-// nvm keeps one folder per version of Node: the newest first.
-async function places(): Promise<string[]> {
+// nvm keeps one folder per version of Node: the newest first. Ardia puts its own command in ~/.local/bin, so that one is in none of those.
+async function places(program: string): Promise<string[]> {
   const now = Date.now();
-  if (cachedPlaces && now - cachedPlaces.at < PLACES_TTL) return cachedPlaces.list;
   const { homeDir: home } = paths() as { homeDir: string | null };
   if (!home) return SHARED;
+  if (program === "ardia") return [`${home}/.local/bin`, ...SHARED];
+  if (cachedPlaces && now - cachedPlaces.at < PLACES_TTL) return cachedPlaces.list;
   const nvm = `${home}/.nvm/versions/node`;
   const major = (name: string) => parseInt(name.slice(1), 10) || 0;
   const versions = ((await readDir(nvm).catch(() => [])) as { name: string }[]).map((one) => one.name).sort((a, b) => major(b) - major(a));
@@ -45,7 +49,7 @@ export async function start(program: string, args: string[], options: object = {
   } catch (error) {
     if (!notFound(error)) throw error;
     found.delete(program);
-    for (const place of await places()) {
+    for (const place of await places(program)) {
       try {
         const child = await from(place, program, args, options);
         found.set(program, place);

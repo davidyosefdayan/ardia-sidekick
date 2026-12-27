@@ -6,7 +6,7 @@ import { change, leaveEdit, line, newChat, onChatPage, send, state, stop, type, 
 import type { Menu } from "./chat";
 import { ending, grown, insert, named, picked, press, rows } from "./keys";
 import type { Key, Line } from "./keys";
-import { hush, hushSkill, mention, pickSkill, pickTab, skillMarks, skillMenu, steer, steerSkill } from "./mention";
+import { follow, hush, hushSkill, mention, pickSkill, pickTab, skillMarks, skillMenu, steer, steerSkill } from "./mention";
 import { selected, unselect } from "./select";
 import { cut } from "./text";
 
@@ -107,10 +107,15 @@ function show(next: Line): void {
   change({});
 }
 
-// While the list of tabs or skills is open, the arrows, Return, Tab and Escape belong to it.
+// While the list of tabs or skills is open, the arrows, Return, Tab and Escape belong to it. No other key needs what is in it.
+const PICKS = new Set(["up", "down", "escape", "tab", "enter"]);
 function chosen(event: Key): boolean {
   const { shift, control, alt, platform } = event.modifiers;
   if (control || alt || platform) return false;
+  if (!PICKS.has(event.key)) {
+    follow();
+    return false;
+  }
   const open = mention();
   if (open?.tabs.length) {
     if (event.key === "up" || event.key === "down") steer(open, event.key === "up" ? -1 : 1);

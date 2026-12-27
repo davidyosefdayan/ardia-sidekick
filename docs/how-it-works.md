@@ -47,7 +47,8 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
   it, the next ones get a new one. Claude leaves the tabs open and closes them only when you ask. In a private window, or with Command Line
   off, they open loose, never next to a pinned tab. A site you ask to open is a normal tab in front of you.
 - With Command Line off (`cli` in `src/drive.ts`: the command is gone, or says it finds no way in) a new chat shows a small notice until you
-  hide it, the settings show it always, and Claude is told before it asks you anything. It looks again every 5 s while a notice shows.
+  hide it, the settings show it always, and Claude is told before it asks you anything. It looks again every 5 s while a notice
+  shows, and every 20 s after a minute. Commands that come at once share one look.
 - Moving to another tab never stops an answer. A site it still has to open then opens in the background, and nothing is
   pulled in front of you. Only clicking and typing wait until you're on that tab. A card's picture is a small one Ardia takes
   of that tab, never of the tab in front, and it stays on this Mac.
@@ -124,7 +125,8 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
   Claude Code's own copy of it.
   - Each chat has a place of its own there (`chat:` and its id), and the names of the places are the list. `save(chat)` writes that one
     chat, a deleted one is removed, and `test/storage.test.ts` closes Ardia after every single write to see that nothing gets lost.
-  - Ardia writes its whole storage file again for every `set` and `remove`, about 10 ms each, so one change should be one write.
+  - Ardia writes its whole storage file again for every `set` and `remove`, about 10 ms each, so one change should be one write, and
+    a start with nothing new writes nothing (`test/spare.test.ts`).
   - Ardia lets a plugin have 16 calls waiting (storage, files, programs) and turns the next one away. Never start one per chat or per
     tab at once: with 100 chats that read nothing at all. The stand-in in `test/host.ts` has the same limit.
 - Private windows are a side of their own (`hidden()`, `ours()` and `chatsHere()` in `src/chat.ts`, `cross()` in `src/main.ts`). Their

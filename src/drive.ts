@@ -1,6 +1,6 @@
 import { exit, kill, output } from "ardia/process";
 import { after, cancel } from "./after";
-import { lookAgain, notFound, start } from "./programs";
+import { ardiaAgain, notFound, start } from "./programs";
 
 const HOLD = 300;
 const LONG = 8_000;
@@ -80,13 +80,19 @@ function reached(on: boolean): void {
   cli.changed?.();
 }
 
-// While a notice says it's off: looks again now and then, so the notice goes away by itself once it's on.
+// While a notice says it's off: looks again now and then, so the notice goes away by itself once it's on. A notice that has been there
+// for a minute is looked after less often, because every look starts a program.
 const AGAIN = 5_000;
+const SLOWER = 20_000;
+const QUICK = 12;
 let checking = false;
+let looks = 0;
 export function watchCli(): void {
   if (checking || cli.on !== false) return;
   checking = true;
-  after(AGAIN, async () => {
+  if (performance.now() - looked > AGAIN) looks = 0;
+  looks += 1;
+  after(looks > QUICK ? SLOWER : AGAIN, async () => {
     const off = await stillOff();
     checking = false;
     // Drawn again, a notice that still shows asks for the next look.
@@ -94,11 +100,21 @@ export function watchCli(): void {
   });
 }
 
+// Commands that come at once, or right after each other, share one look.
+const JUST = 2_000;
+let looked = -Infinity;
+let looking: Promise<void> | null = null;
 export async function stillOff(): Promise<boolean> {
   if (cli.on !== false) return false;
-  lookAgain();
-  await run(["call", "profiles.list", "--params", "{}"]).catch(() => {});
+  if (performance.now() - looked > JUST) await (looking ??= lookOnce());
   return (cli.on as boolean | null) === false;
+}
+
+async function lookOnce(): Promise<void> {
+  ardiaAgain();
+  await run(["call", "profiles.list", "--params", "{}"]).catch(() => {});
+  looked = performance.now();
+  looking = null;
 }
 
 async function ardia(method: "apply" | "tabs.hold" | "tabs.release" | "tabs.back" | "tabs.forward" | "tabs.reload", params: object): Promise<void> {

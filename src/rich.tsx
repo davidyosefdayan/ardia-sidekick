@@ -6,7 +6,7 @@ import { after } from "./after";
 import type { Timer } from "./after";
 import { change, soon, state } from "./chat";
 import { scaled } from "./size/scale";
-import { blocks, plain, level } from "./markdown";
+import { ITEM, blocks, plain, level } from "./markdown";
 import type { Block, Piece } from "./markdown";
 import { isAwake, passing, pressOn, rangeIn, reach, reachEnd, selecting, wake } from "./select";
 import { HUGE, SPACELESS, count, parts, rowPieces } from "./units";
@@ -362,16 +362,19 @@ function lookOf({ block, from, to }: Kept, { awake, range, flow }: Ink): string 
   return `${scaled()} ${awake} ${range !== null} ${part} ${block.kind === "code" ? `${state.menu ? 1 : 0}:${copied === block.text}` : ""} ${block.kind === "item" && block.digits} ${flow && (to >= flow.done ? flow.turn : "word by word")}`;
 }
 
-// How much of a growing answer can't change any more: all up to the last empty line that isn't inside a code block.
+// How much of a growing answer can't change any more: all up to the last empty line or list row that isn't inside a code block.
+// Not just below a line with a | in it, because the two can still be a table.
 export function stableLength(source: string): number {
   let cut = 0;
   let at = 0;
   let fence = "";
+  let above = "";
   for (const line of source.split("\n")) {
     const sign = /^\s*(```+|~~~+)/.exec(line)?.[1] ?? "";
     if (fence) fence = sign.startsWith(fence) ? "" : fence;
     else if (sign) fence = sign;
-    else if (!line.trim() && at && at + line.length < source.length) cut = at - 1;
+    else if (at && at + line.length < source.length && (!line.trim() || (ITEM.test(line) && !above.includes("|")))) cut = at - 1;
+    above = line;
     at += line.length + 1;
   }
   return cut;
@@ -381,6 +384,8 @@ export function Rich(props: { owner: object; source: string; growing: boolean; b
   const { owner, source, growing, big = false } = props;
   const read = readUp(owner, source, growing, big);
   const tail = read.source.length < source.length ? blocks(source.slice(read.source.length)) : [];
+  // A list goes on from what is kept into what isn't yet, and its numbers line up all the way.
+  if (tail[0]?.kind === "item") level([...read.blocks.map((one) => one.block), ...tail]);
   const flow = flowOf(owner, growing, big);
   if (flow) flowOn(flow, tail.reduce((sum, block) => sum + count(block), read.units), growing);
   const ink = inkOf(owner, flow);

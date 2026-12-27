@@ -81,11 +81,12 @@ async function told(method: string, params: object): Promise<unknown> {
   return JSON.parse(out);
 }
 
-function take(next: Look, redraw: () => void): void {
-  if (JSON.stringify(next) === JSON.stringify(look)) return;
+// True when it is another look than before.
+function take(next: Look, redraw: () => void): boolean {
+  if (JSON.stringify(next) === JSON.stringify(look)) return false;
   look = next;
-  set("look", next).catch(() => {});
   redraw();
+  return true;
 }
 
 // What an older version kept has no colour for the glass yet.
@@ -113,7 +114,7 @@ export async function askLook(redraw: () => void): Promise<void> {
     if (profile.default === true) hues[""] = hueFrom(profile);
   }
   const { addressBar, tabLayout, interfaceStyle, glassTintWithTheme, glassTintAmount } = fields(settings);
-  take(
+  const other = take(
     {
       above: typeof addressBar === "string" ? addressBar === "toolbar" || (tabLayout !== undefined && tabLayout !== "sidebar") : look.above,
       classic: typeof interfaceStyle === "string" ? interfaceStyle === "classic" : look.classic,
@@ -122,4 +123,5 @@ export async function askLook(redraw: () => void): Promise<void> {
     },
     redraw,
   );
+  if (other) set("look", look).catch(() => {});
 }

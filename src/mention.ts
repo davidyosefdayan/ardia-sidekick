@@ -61,7 +61,8 @@ function matching(query: string): Added[] {
   return prefix.length ? [...prefix, ...contains].slice(0, SHOW) : contains;
 }
 
-export function mention(): Mention | null {
+// The word the list is for, or null. A list you closed stays closed until you are out of its word.
+function tabWord(): { from: number; query: string } | null {
   const at = state.mention;
   const now = line();
   const word = state.menu || !now.text.includes("@") ? null : wordAt(now);
@@ -70,10 +71,15 @@ export function mention(): Mention | null {
     return null;
   }
   if (at.from !== word.from || at.query !== word.query) Object.assign(at, { ...word, index: 0 });
-  if (at.closed === word.from) return null;
+  return at.closed === word.from ? null : word;
+}
+
+export function mention(): Mention | null {
+  const word = tabWord();
+  if (!word) return null;
   const found = matching(word.query);
   const tabs = state.added.length < MAX_ADDED ? found : found.filter((tab) => state.added.some((other) => other.id === tab.id));
-  return found.length ? { from: word.from, tabs, index: Math.min(at.index, Math.max(0, tabs.length - 1)) } : null;
+  return found.length ? { from: word.from, tabs, index: Math.min(state.mention.index, Math.max(0, tabs.length - 1)) } : null;
 }
 
 export function steer(open: Mention, by: number): void {
@@ -137,7 +143,7 @@ function fitting({ from, query }: { from: number; query: string }): Skill[] {
 
 export const skillMarks = (text: string): Mark[] => (text.includes("/") ? slashes(text, enabledSkills(state.disabledSkills)).map(({ from, to, name }) => ({ from, to, id: `skill:${name}` })) : []);
 
-export function skillMenu(): SkillMenu | null {
+function skillWord(): { from: number; query: string } | null {
   const at = state.skillPick;
   const now = line();
   const word = state.menu || !now.text.includes("/") ? null : skillWordAt(now);
@@ -149,10 +155,20 @@ export function skillMenu(): SkillMenu | null {
   // One you just put in your folder shows up as soon as you look for it.
   if (at.from !== word.from) void refreshSkills().then((changed) => changed && change({}));
   if (at.from !== word.from || at.query !== word.query) Object.assign(at, { ...word, index: 0 });
-  if (at.closed === word.from) return null;
-  const skills = fitting(word);
-  if (!skills.length) return null;
-  const index = Math.min(at.index, skills.length - 1);
+  return at.closed === word.from ? null : word;
+}
+
+// Keeps up with what is typed without going through the tabs and skills.
+export function follow(): void {
+  tabWord();
+  skillWord();
+}
+
+export function skillMenu(): SkillMenu | null {
+  const word = skillWord();
+  const skills = word ? fitting(word) : [];
+  if (!word || !skills.length) return null;
+  const index = Math.min(state.skillPick.index, skills.length - 1);
   return { from: word.from, skills, index, whole: skills[index].name === word.query };
 }
 

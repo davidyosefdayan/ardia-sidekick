@@ -138,11 +138,12 @@ async function slideOut(): Promise<void> {
 }
 
 // `asked` is for when you want to see it now. When it is only still open from before, a side you hid with Ardia's button stays hidden.
-export function show(next: boolean, asked = false, side = sideOf()): void {
+// `known` is for when it was read from storage just now, so it isn't written there again.
+export function show(next: boolean, asked = false, side = sideOf(), known = false): void {
   if (next) wanted.add(side);
   else wanted.delete(side);
   if (side === sideOf()) setOpen(next);
-  if (!side) set("open", next).catch(() => {});
+  if (!side && !known) set("open", next).catch(() => {});
   void queue(async () => {
     await settle();
     if (next && asked && isWanted()) await showSide();
@@ -225,6 +226,7 @@ function keepSeats(all?: Listed[]): void {
 
 async function takeSeats(): Promise<void> {
   const seats = ((await get("tabs").catch(() => null)) ?? {}) as Seats;
+  kept = JSON.stringify(seats);
   for (const [tab, seat] of Object.entries(seats)) {
     const chat = state.chats.find((other) => other.id === seat?.chat);
     if (!chat || desks.has(tab) || !onChatPage(find(tab) ?? null)) continue;
@@ -427,5 +429,5 @@ void loaded
     refresh();
   });
 get("open")
-  .then((was: unknown) => show(was !== false, false, ""))
-  .catch(() => show(true, false, ""));
+  .then((was: unknown) => show(was !== false, false, "", true))
+  .catch(() => show(true, false, "", true));

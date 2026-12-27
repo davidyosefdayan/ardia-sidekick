@@ -70,7 +70,7 @@ export function words(pieces: Piece[]): Piece[][] {
   return out;
 }
 
-const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
+export const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const FENCE = /^(\s*)(```+|~~~+)/;
 const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
