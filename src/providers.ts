@@ -1,8 +1,8 @@
-// Who can answer: Claude Code, Codex and Antigravity, each through its own program on this Mac and its own sign-in.
-// This plugin never sees a password or a key: it only asks those programs whether somebody is signed in.
-
-export type Id = "claude" | "codex" | "antigravity";
-export type Model = { id: string; name: string; full: string; about: string; efforts: string[]; usual: string; older: boolean };
+// Who can answer: Claude Code, Codex and Antigravity, each through its own program on this Mac and its own sign-in,
+// or a custom OpenAI-compatible server. This plugin never sees a password. An optional API key for that server
+// is kept in the Keychain, never in plugin storage.
+export type Id = "claude" | "codex" | "antigravity" | "openai";
+export type Model = { id: string; name: string; full: string; about: string; efforts: string[]; usual: string; older: boolean; room?: number };
 export type Account = { state: "checking" | "missing" | "out" | "in" | "broken"; who: string; plan: string; problem: string; at: number };
 export type Provider = { id: Id; name: string; program: string; site: string; install: string; signIn: string; guide: string; less: string; trial?: boolean };
 
@@ -39,6 +39,16 @@ export const PROVIDERS: Provider[] = [
     less: "It answers about the page you’re on, but can’t open tabs, scroll or click.",
     trial: true,
   },
+  {
+    id: "openai",
+    name: "Custom API",
+    program: "",
+    site: "",
+    install: "",
+    signIn: "",
+    guide: "",
+    less: "A server that speaks the OpenAI API, such as Ollama, LM Studio, vLLM or a gateway.",
+  },
 ];
 export const provider = (id: Id): Provider => PROVIDERS.find((one) => one.id === id) ?? PROVIDERS[0];
 export const isId = (value: unknown): value is Id => PROVIDERS.some((one) => one.id === value);
@@ -57,7 +67,8 @@ export const fields = (value: unknown): Fields => (value !== null && typeof valu
 export const words = (value: unknown): string => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 200) : "");
 export const many = (value: unknown): Fields[] => (Array.isArray(value) ? value.map(fields) : []);
 
-const NAMES: { [effort: string]: string } = { none: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", extra: "Extra high", max: "Max", ultra: "Ultra" };
+const NAMES: { [effort: string]: string } = { default: "Default", none: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", extra: "Extra high", max: "Max", ultra: "Ultra" };
+export const OPENAI_EFFORTS = ["default", "none", "minimal", "low", "medium", "high", "xhigh", "max"];
 export const effortCalled = (effort: string): string => NAMES[effort] ?? (effort ? effort[0].toUpperCase() + effort.slice(1) : "");
 
 const once = (models: Model[]): Model[] => models.filter((model, index) => model.id && model.name && models.findIndex((other) => other.id === model.id) === index).slice(0, 60);
@@ -71,6 +82,23 @@ export function claudeModels(list: unknown): Model[] {
         const efforts = item.supportsEffort === true && Array.isArray(item.supportedEffortLevels) ? item.supportedEffortLevels.map(words).filter(Boolean) : [];
         return { id: words(item.value), name: words(item.displayName), full: words(item.resolvedModel) || words(item.value), about: words(item.description), efforts, usual: efforts.includes("medium") ? "medium" : (efforts[0] ?? ""), older: item.overflow === true };
       }),
+  );
+}
+
+// How many tokens a chat can have. There is no agreed name for it.
+const ROOM = ["context_length", "max_model_len", "max_context_length", "context_window", "context_size"];
+const roomIn = (item: Fields): number => [...ROOM.map((name) => item[name]), fields(item.meta).n_ctx].find((size): size is number => typeof size === "number" && size > 0) ?? 0;
+
+// A custom server may advertise reasoning.supported_efforts. "default" means leave reasoning_effort out, so a server that doesn't know the field still answers.
+export function openaiModels(list: unknown): Model[] {
+  return once(
+    many(list).map((item) => {
+      const id = words(item.id) || words(item.name);
+      const reasoning = fields(item.reasoning);
+      const advertised = Array.isArray(reasoning.supported_efforts) ? reasoning.supported_efforts.map(words).filter((effort) => effort && effort !== "default") : [];
+      const efforts = ["default", ...(advertised.length ? advertised : OPENAI_EFFORTS.filter((effort) => effort !== "default"))];
+      return { id, name: id, full: id, about: words(item.owned_by), efforts: efforts.filter((effort, index) => efforts.indexOf(effort) === index), usual: "default", older: false, ...(roomIn(item) ? { room: roomIn(item) } : {}) };
+    }),
   );
 }
 
