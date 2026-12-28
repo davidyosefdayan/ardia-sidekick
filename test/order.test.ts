@@ -1,0 +1,132 @@
+// What it says while it works folds away with the work, in the order it happened. Only its last words are the answer.
+import { readFileSync } from "node:fs";
+const G = globalThis as any;
+{
+  const native = new Proxy({}, { get: () => () => 0 });
+  const source = readFileSync(process.env.RT!, "utf8").replace("__MAX_NODES__", "50000").replace("__FLUENT__", "[]").replace(/const G = globalThis;/, "const G = arguments[0]; ");
+  const inside: any = { __ardiaNative: native };
+  new Function("globalThis", "__ardiaNative", source)(inside, native);
+  G.__ui = inside.__ardiaUi;
+}
+let bad = 0;
+const ok = (name: string, good: boolean, more: unknown = "") => {
+  if (!good) bad++;
+  console.log(good ? "pass" : "FAIL", name, good ? "" : (JSON.stringify(more) ?? "").slice(0, 600));
+};
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+const host = await import("./host.ts");
+const got: string[] = [], live = new Set<number>();
+let last = 0;
+const say = (event: object) => host.output.emit({ id: last, stream: "stdout", data: JSON.stringify(event) + "\n" });
+G.__fake = {
+  ids: new Set<number>(),
+  start(id: number) { this.ids.add(id); live.add(id); last = id; },
+  kill(id: number) { if (live.delete(id)) setTimeout(() => host.exit.emit({ id, code: null, signal: 15 }), 5); },
+  write(_id: number, data: string) {
+    for (const line of data.trim().split("\n")) {
+      const message = JSON.parse(line);
+      if (message.type !== "user") continue;
+      const { content } = message.message;
+      got.push(typeof content === "string" ? content : content[1].text);
+      say({ type: "system", subtype: "init", session_id: "11111111-2222-3333-4444-555555555555" });
+    }
+  },
+};
+const stream = (event: object, more: object = {}) => say({ type: "stream_event", event, ...more });
+const write = (text: string, index = 0) => {
+  stream({ type: "content_block_start", index, content_block: { type: "text" } });
+  stream({ type: "content_block_delta", index, delta: { type: "text_delta", text } });
+};
+const search = (query: string) => say({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch", input: { query } }] } });
+const tool = () => say({ type: "control_request", request_id: "r", request: { subtype: "mcp_message", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nothing", arguments: {} } } } });
+const done = (text = "") => say({ type: "result", result: text });
+
+G.__kv ??= {};
+G.__kv.open = "true";
+G.__tab = { id: "1", url: "https://example.com/", title: "Ferry times", favicon: null, private: false, loading: false };
+const chat = await import("../src/chat.ts"), { state } = chat;
+await import("../src/main.ts");
+const { default: Panel } = await import("../src/panel.tsx");
+const { pressOn, reach, selected, unselect } = await import("../src/select.ts");
+await wait(100);
+
+const cx = { notify() {}, useState: (value: any) => [value, () => {}], useRef: (value: any) => ({ current: value }) } as any;
+const all = (node: any): any[] => (node && node.$c ? [node, ...node.$c.flatMap(all)] : []);
+const words = (node: any): string => (node && node.$c ? node.$c.map(words).join(" ") : typeof node === "string" || typeof node === "number" ? String(node) : "");
+const shown = () => words((Panel as any)({}, cx)).replace(/\s+/g, " ");
+const press = (text: RegExp) => all((Panel as any)({}, cx)).filter((node) => node.$h?.click && text.test(words(node).trim())).sort((a, b) => all(a).length - all(b).length)[0].$h.click({});
+const reply = () => state.current.messages.at(-1)!;
+const order = (...texts: string[]) => {
+  const view = shown();
+  const places = texts.map((text) => view.indexOf(text));
+  return places.every((place, at) => place >= 0 && (at === 0 || place > places[at - 1]));
+};
+const trail = () => reply().steps!.filter((step) => step !== "Read the page").map((step) => (typeof step === "string" ? step : `“${step.text}”`)).join(" > ");
+const ask = async (text: string) => {
+  const sent = chat.send(text);
+  await wait(60);
+  return sent;
+};
+
+await ask("When is the ferry?");
+write("Checking the timetable.");
+await wait(20);
+ok("while it writes, its words are the answer so far", reply().text === "Checking the timetable.", reply());
+search("ferry");
+write("Now the prices.");
+tool();
+await wait(20);
+ok("a tool without a line of its own sets them aside too", reply().text === "", reply());
+search("ferry prices");
+write("It leaves at 7:40.");
+await wait(20);
+ok("while it works, all of it shows in order", order("Working for", "Checking the timetable.", "Searched for", "Now the prices.", "It leaves at 7:40."), shown());
+done("It leaves at 7:40.");
+await wait(60);
+ok("the work keeps its order", /^“Checking the timetable\.” > Searched.*“Now the prices\.” > Searched/.test(trail()), trail());
+ok("the last words are the answer", reply().text === "It leaves at 7:40.", reply());
+ok("when it's done only the answer shows", /Worked for/.test(shown()) && shown().includes("It leaves at 7:40.") && !shown().includes("timetable") && !shown().includes("prices"), shown());
+
+const [first] = chat.textsOf(reply());
+pressOn(first, 0, { clickCount: 1, modifiers: { shift: false } });
+reach(reply(), 1);
+ok("folded away, it isn't copied along", !selected().includes("timetable"), selected());
+unselect();
+press(/^Worked for/);
+ok("a click opens the work, above the answer", order("Worked for", "Checking the timetable.", "Now the prices.", "It leaves at 7:40."), shown());
+await wait(80);
+pressOn(first, 0, { clickCount: 1, modifiers: { shift: false } });
+reach(reply(), 1);
+ok("opened, it can be selected together with the answer", /^Checking the timetable\.\s+Now the prices\.\s+It leaves/.test(selected()), selected());
+unselect();
+
+await ask("Book it");
+write("Booked. Closing the page.");
+tool();
+done();
+await wait(60);
+ok("without words after the last step, the ones before it are the answer", reply().text === "Booked. Closing the page." && !trail().includes("Booked"), reply());
+
+await ask("And back?");
+write("The way back is", 0);
+say({ type: "system", subtype: "api_retry", attempt: 1 });
+stream({ type: "message_start" }, { abandoned_blocks: { from_block_index: 0 } });
+write("The way back is at 18:10.", 0);
+done("The way back is at 18:10.");
+await wait(60);
+ok("words cut off by the connection don't stay behind", reply().text === "The way back is at 18:10." && !trail().includes("“"), reply());
+
+await ask("Compare all of them");
+write("Starting with the first.");
+search("first ferry");
+await wait(20);
+chat.stop();
+await wait(60);
+ok("stopped halfway, the work stays in view", shown().includes("Starting with the first."), shown());
+await ask("Go on");
+ok("and it is told what it had said", got.at(-1)!.includes("Starting with the first."), got.at(-1));
+ok("then it folds away as well", !shown().includes("Starting with the first."), shown());
+done("Fine.");
+await wait(60);
+process.exit(bad ? 1 : 0);

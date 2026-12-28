@@ -37,6 +37,8 @@ import { cut, whole } from "./text";
 import { limitsAfter, limitsOf, roomOf } from "./usage";
 import type { Limits, Room } from "./usage";
 
+// Something it said on the way to its answer.
+export type Along = { text: string };
 export type Message = {
   role: "user" | "assistant";
   text: string;
@@ -44,7 +46,7 @@ export type Message = {
   page?: Page | null;
   highlight?: string;
   tabs?: Page[];
-  steps?: string[];
+  steps?: (string | Along)[];
   endedAt?: number;
   // How long it stood still for your OK. That isn't work.
   waited?: number;
@@ -757,6 +759,27 @@ async function launch(helper: Helper): Promise<void> {
   }
 }
 
+// What it said before it goes on working belongs to the work. Only what comes last is the answer.
+function setAside({ reply, blocks }: Run): void {
+  const text = reply.text.trim();
+  if (text) (reply.steps ??= []).push({ text });
+  reply.text = "";
+  blocks.length = 0;
+}
+
+function did(run: Run, step: string): void {
+  setAside(run);
+  const steps = (run.reply.steps ??= []);
+  if (steps.at(-1) !== step) steps.push(step);
+}
+
+export const isAlong = (step: string | Along): step is Along => typeof step !== "string";
+export const textsOf = (message: Message): (Along | Message)[] => [...(message.steps ?? []).filter(isAlong), message];
+const allSaid = (message: Message): string => textsOf(message).map((one) => one.text).filter(Boolean).join("\n\n");
+
+// The work shows while it goes on, and after you stop it, as there may be no answer then.
+export const isOpened = (message: Message, at: number): boolean => state.opened[at] ?? (!message.endedAt || (!!message.stopped && at === state.current.messages.length - 1));
+
 function end(run: Run): void {
   if (state.runs.get(run.chat.id) !== run) return;
   run.asking?.answer(false);
@@ -940,8 +963,7 @@ function siteFor(run: Run): Site {
     loading: () => tabOf(run.tab)?.loading === true,
     note(step) {
       if (over(run)) return;
-      const steps = (run.reply.steps ??= []);
-      if (steps.at(-1) !== step) steps.push(step);
+      did(run, step);
       follow(run.chat);
     },
     readSkill: (name, file) => readSkill(name, file, state.disabledSkills),
@@ -982,6 +1004,7 @@ function answer(helper: Helper, call: Call): void {
   };
   if (call.method !== "tools/call") return reply(plainAnswer(call));
   const run = helper.run;
+  if (run && !run.stopped) setAside(run);
   helper.tools = helper.tools.then(async () => {
     const refused = { content: [{ type: "text", text: "That couldn't be done." }], isError: true };
     const result = run ? await use(call.name, call.input, siteFor(run)).catch(() => refused) : refused;
@@ -1089,11 +1112,15 @@ function heard(helper: Helper, events: StreamEvent[]): void {
     else if (event.kind === "undo") reply.text = reply.text.slice(0, run.blocks[event.at] ?? 0);
     else if (event.kind === "break") {
       if (reply.text) reply.text = `${reply.text.trimEnd()}\n\n`;
-    } else if (event.kind === "step") {
+    } else if (event.kind === "retry") {
       if (reply.steps?.at(-1) !== event.text) (reply.steps ??= []).push(event.text);
+    } else if (event.kind === "step") {
+      did(run, event.text);
     } else if (event.kind === "found") met(run.chat, event.text);
     else if (event.kind === "error") fail(run, event.text);
     else if (event.kind === "done") {
+      const last = reply.steps?.findLastIndex(isAlong) ?? -1;
+      if (!reply.text.trim() && last >= 0) reply.text = (reply.steps!.splice(last, 1)[0] as Along).text;
       if (!reply.text.trim()) reply.text = event.text || `${provider(helper.by).name} had nothing to add.`;
       if (run.seen) run.chat.seen = run.seen;
       end(run);
@@ -1146,9 +1173,9 @@ function mark(text: string): string {
 function earlier(chat: Chat): string {
   // Claude Code forgets an answer that was cut off, so what the user saw of it goes along.
   const half = chat.messages.at(-3);
-  if (chat.session) return (half?.stopped || half?.error) && half.text ? `You (cut off here): ${half.text}`.slice(-RECAP) : "";
-  const before = chat.messages.slice(0, -2).filter((message) => message.text && !message.error);
-  return before.map((message) => `${message.role === "user" ? "User" : "You"}: ${message.text}`).join("\n\n").slice(-RECAP);
+  if (chat.session) return (half?.stopped || half?.error) && allSaid(half) ? `You (cut off here): ${allSaid(half)}`.slice(-RECAP) : "";
+  const before = chat.messages.slice(0, -2).filter((message) => allSaid(message) && !message.error);
+  return before.map((message) => `${message.role === "user" ? "User" : "You"}: ${allSaid(message)}`).join("\n\n").slice(-RECAP);
 }
 
 async function go(run: Run): Promise<void> {
@@ -1248,7 +1275,7 @@ async function ask(text: string, along: Asked): Promise<void> {
       if (all.page !== "same" && !reply.steps?.length) (reply.steps ??= []).push(highlight ? "Read the page and your highlight" : "Read the page");
     }
     const others = tabs.filter((tab) => tab.read).length;
-    if (others && !reply.steps?.some((step) => step.includes("other tab"))) (reply.steps ??= []).push(others === 1 ? "Read 1 other tab" : `Read ${others} other tabs`);
+    if (others && !reply.steps?.some((step) => !isAlong(step) && step.includes("other tab"))) (reply.steps ??= []).push(others === 1 ? "Read 1 other tab" : `Read ${others} other tabs`);
     const picture = shown === pages.PRIVATE ? null : shown;
     if (picture) (reply.steps ??= []).push(LOOKED);
     if (whole) for (const step of called.map((skill) => `Used skill: ${skill.name}`)) if (!reply.steps?.includes(step)) (reply.steps ??= []).push(step);

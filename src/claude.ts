@@ -19,6 +19,7 @@ export type StreamEvent =
   | { kind: "block"; at: number }
   | { kind: "undo"; at: number }
   | { kind: "step"; text: string }
+  | { kind: "retry"; text: string }
   | { kind: "found"; text: string }
   | { kind: "call"; call: Call }
   | { kind: "error"; text: string }
@@ -283,7 +284,7 @@ export function parseEvent(line: string): StreamEvent[] {
   if (event.type === "system" && event.subtype === "api_retry") {
     // It tries ten times, which takes three minutes. A sign-in that ran out is renewed at the first try or never.
     if (event.error === "authentication_failed") return Number(event.attempt) > 2 ? [{ kind: "error", text: "authentication_error" }] : [];
-    return [{ kind: "step", text: event.error_status ? "Claude is busy, trying again" : "No connection, trying again" }];
+    return [{ kind: "retry", text: event.error_status ? "Claude is busy, trying again" : "No connection, trying again" }];
   }
   if (event.type === "stream_event") {
     const inner = fieldsOf(event.event);

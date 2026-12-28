@@ -1,6 +1,6 @@
 import { after } from "./after";
-import { redraw, state } from "./chat";
-import type { Message } from "./chat";
+import { isOpened, redraw, state, textsOf } from "./chat";
+import type { Along, Message } from "./chat";
 import { answerUnits, around, joined, messageUnits } from "./units";
 import type { Unit } from "./units";
 import { takeKeys } from "./typing";
@@ -22,13 +22,15 @@ let start = { x: 0, y: 0 };
 let awake: object | null = null;
 
 const SAME = 60;
-const place = (spot: Spot): number => state.current.messages.indexOf(spot.owner as Message);
+// Every text in view, from top to bottom.
+const inView = (): (Along | Message)[] => state.current.messages.flatMap((message, at) => (isOpened(message, at) ? textsOf(message) : [message]));
+const place = (spot: Spot): number => inView().indexOf(spot.owner as Message);
 
 const known = new WeakMap<object, { text: string; units: Unit[] }>();
-function unitsIn(message: Message): Unit[] {
+function unitsIn(message: Along | Message): Unit[] {
   const kept = known.get(message);
   if (kept?.text === message.text) return kept.units;
-  const units = message.role === "user" ? messageUnits(message.text) : answerUnits(message.text);
+  const units = "role" in message && message.role === "user" ? messageUnits(message.text) : answerUnits(message.text);
   known.set(message, { text: message.text, units });
   return units;
 }
@@ -54,7 +56,7 @@ export function rangeIn(owner: object): [from: number, to: number] | null {
   }
   const range = ends();
   if (!range) return null;
-  const at = state.current.messages.indexOf(owner as Message);
+  const at = place({ owner, at: 0 });
   if (at < range.first || at > range.last) return null;
   return [at === range.first ? range.a.at : 0, at === range.last ? range.b.at : Infinity];
 }
@@ -64,11 +66,11 @@ export function selected(): string {
   const range = ends();
   if (!range) return "";
   const out: string[] = [];
+  const texts = inView();
   for (let at = range.first; at <= range.last; at++) {
-    const message = state.current.messages[at];
     const begin = at === range.first ? range.a.at : 0;
     const end = at === range.last ? range.b.at : Infinity;
-    const part = joined(unitsIn(message).slice(begin, end + 1));
+    const part = joined(unitsIn(texts[at]).slice(begin, end + 1));
     if (part) out.push(part);
   }
   return out.join("\n\n");
