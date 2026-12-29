@@ -18,7 +18,7 @@ export type StreamEvent =
   | { kind: "break" }
   | { kind: "block"; at: number }
   | { kind: "undo"; at: number }
-  | { kind: "step"; text: string }
+  | { kind: "step"; text: string; instead?: string }
   | { kind: "retry"; text: string }
   | { kind: "found"; text: string }
   | { kind: "call"; call: Call }
@@ -290,7 +290,9 @@ export function parseEvent(line: string): StreamEvent[] {
     const inner = fieldsOf(event.event);
     if (inner.type === "content_block_start") {
       const block: StreamEvent = { kind: "block", at: Number(inner.index) || 0 };
-      return fieldsOf(inner.content_block).type === "text" ? [block, { kind: "break" }] : [block];
+      const { type } = fieldsOf(inner.content_block);
+      if (type === "thinking" || type === "redacted_thinking") return [{ kind: "step", text: "Thought" }, block];
+      return type === "text" ? [block, { kind: "break" }] : [block];
     }
     // The connection broke in the middle: Claude Code writes the answer again from this part on.
     const { from_block_index: from } = fieldsOf(event.abandoned_blocks);

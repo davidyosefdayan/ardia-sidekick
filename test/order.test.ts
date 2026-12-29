@@ -38,6 +38,7 @@ const write = (text: string, index = 0) => {
   stream({ type: "content_block_start", index, content_block: { type: "text" } });
   stream({ type: "content_block_delta", index, delta: { type: "text_delta", text } });
 };
+const think = () => stream({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } });
 const search = (query: string) => say({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch", input: { query } }] } });
 const tool = () => say({ type: "control_request", request_id: "r", request: { subtype: "mcp_message", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nothing", arguments: {} } } } });
 const done = (text = "") => say({ type: "result", result: text });
@@ -116,6 +117,22 @@ write("The way back is at 18:10.", 0);
 done("The way back is at 18:10.");
 await wait(60);
 ok("words cut off by the connection don't stay behind", reply().text === "The way back is at 18:10." && !trail().includes("“"), reply());
+
+await ask("Which one is quicker?");
+think();
+await wait(20);
+ok("thinking shows while it goes on", order("Working for", "Thinking") && !shown().includes("Thought"), shown());
+write("I'll compare the times.", 1);
+search("ferry times");
+await wait(20);
+ok("a search says so while it goes on", shown().includes("Searching for ferry times"), shown());
+think();
+write("The first one.", 1);
+await wait(20);
+ok("then it is a step like the others", /^Thought > “I'll compare the times\.” > Searched.*> Thought$/.test(trail()) && shown().includes("Searched for ferry times") && !/Thinking|Searching/.test(shown()), [trail(), shown()]);
+done("The first one.");
+await wait(60);
+ok("and folds away with them", reply().text === "The first one." && !shown().includes("Thought"), shown());
 
 await ask("Compare all of them");
 write("Starting with the first.");

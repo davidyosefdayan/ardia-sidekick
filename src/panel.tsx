@@ -237,6 +237,7 @@ function Sent(props: { message: Message; live: boolean; big?: boolean }) {
 }
 
 const STEPS: [RegExp, string][] = [
+  [/^Thought/, "brain"],
   [/^Read/, "doc.plaintext"],
   [/^Used skill/, "sparkles"],
   [/^Looked/, "eye"],
@@ -248,6 +249,7 @@ const STEPS: [RegExp, string][] = [
   [/^(Went|Reloaded)/, "arrow.clockwise"],
   [/^(Clicked|Double|Chose|Dragged|Ticked|Unticked)/, "cursorarrow"],
 ];
+const underWay = (step: string): string => (step === "Thought" ? "Thinking" : step.replace(/^Searched/, "Searching"));
 const stepIcon = (step: string): string => STEPS.find(([sign]) => sign.test(step))?.[1] ?? "keyboard";
 
 // While the pointer is on the button that floats over the chat, what lies under it doesn't react.
@@ -257,6 +259,7 @@ function Reply(props: { message: Message; at: number; last: boolean; live: boole
   const { message, at, last, live, now, big } = props;
   const working = !message.endedAt;
   const steps = message.steps ?? [];
+  const current = working && !message.text ? steps.length - 1 : -1;
   const open = isOpened(message, at);
   const took = span((message.endedAt ?? now) - message.at - (message.waited ?? 0));
   const status = working && last && asking() ? "Waiting for you" : working ? `Working for ${took}` : message.stopped ? ((message.endedAt ?? 0) - message.at < 500 ? "Stopped" : `Stopped after ${took}`) : `Worked for ${took}`;
@@ -289,7 +292,7 @@ function Reply(props: { message: Message; at: number; last: boolean; live: boole
           ) : (
             <div key={index} class="flex flex-row items-center gap-[9px] mt-[8px] text-[13px] leading-[20px]">
               <Icon name={stepIcon(step)} size={13} color="muted" />
-              <div class={`flex-1 min-w-0 truncate ${working && !message.text && index === steps.length - 1 ? "text-foreground" : "text-muted"}`}>{step}</div>
+              <div class={`flex-1 min-w-0 truncate ${index === current ? "text-foreground" : "text-muted"}`}>{index === current ? underWay(step) : step}</div>
             </div>
           ))
         : null}

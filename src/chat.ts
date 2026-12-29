@@ -767,9 +767,10 @@ function setAside({ reply, blocks }: Run): void {
   blocks.length = 0;
 }
 
-function did(run: Run, step: string): void {
+function did(run: Run, step: string, instead?: string): void {
   setAside(run);
   const steps = (run.reply.steps ??= []);
+  if (instead && steps.at(-1) === instead) steps.pop();
   if (steps.at(-1) !== step) steps.push(step);
 }
 
@@ -1115,7 +1116,7 @@ function heard(helper: Helper, events: StreamEvent[]): void {
     } else if (event.kind === "retry") {
       if (reply.steps?.at(-1) !== event.text) (reply.steps ??= []).push(event.text);
     } else if (event.kind === "step") {
-      did(run, event.text);
+      did(run, event.text, event.instead);
     } else if (event.kind === "found") met(run.chat, event.text);
     else if (event.kind === "error") fail(run, event.text);
     else if (event.kind === "done") {
