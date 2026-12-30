@@ -98,7 +98,7 @@ export function codexLink({ session, model, effort, folder, private: hidden, ski
         if (item.type !== "webSearch") return [];
         const query = words(item.query) || words(fields(item.action).query);
         // Only now does it say what it searched for.
-        return [query ? { kind: "step", text: `Searched for ${query}`, instead: SEARCH } : { kind: "step", text: SEARCH }];
+        return [{ kind: "step", text: query ? `Searched for ${query}` : SEARCH, instead: SEARCH }];
       }
       case "thread/tokenUsage/updated": {
         const usage = fields(params.tokenUsage);

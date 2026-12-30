@@ -7,7 +7,7 @@ import { after } from "./after";
 import { dark as isDark } from "./look";
 import { menuModels } from "./accounts";
 import { PushButton, onInk } from "./form";
-import { MAX_ADDED, SHOWN, asking, attached, branch, busy, change, chatsHere, choose, deleteChat, dropHighlight, edit, effortNow, highlighted, isAlong, isOpened, keepChoices, leaveEdit, limitsNow, modelNow, openChat, openTabs, originOf, ours, pageOf, redraw, retry, send, showUsage, state, sticks, stop, textsOf, toggleTab, usePage } from "./chat";
+import { MAX_ADDED, SHOWN, asking, attached, branch, busy, change, chatsHere, choose, deleteChat, dropHighlight, edit, effortNow, goingOn, highlighted, isAlong, isOpened, keepChoices, leaveEdit, lettersOf, limitsNow, modelNow, openChat, openTabs, originOf, ours, pageOf, redraw, retry, send, showUsage, state, sticks, stop, toggleTab, usePage } from "./chat";
 import type { Added, Chat, Desk, Message } from "./chat";
 import { hostOf } from "./claude";
 import { CLI_OFF, cli, watchCli } from "./drive";
@@ -292,7 +292,7 @@ function Reply(props: { message: Message; at: number; last: boolean; live: boole
           ) : (
             <div key={index} class="flex flex-row items-center gap-[9px] mt-[8px] text-[13px] leading-[20px]">
               <Icon name={stepIcon(step)} size={13} color="muted" />
-              <div class={`flex-1 min-w-0 truncate ${index === current ? "text-foreground" : "text-muted"}`}>{index === current ? underWay(step) : step}</div>
+              <div class={`flex-1 min-w-0 truncate ${index === current ? "text-foreground" : "text-muted"}`}>{index === current && goingOn() ? underWay(step) : step}</div>
             </div>
           ))
         : null}
@@ -375,7 +375,7 @@ export function Talk(props: { chat: Chat; live: boolean; now: number; big?: bool
   // An earlier part is left by itself when you ask something new.
   const to = part.of === chat.messages && part.many === chat.messages.length ? part.to : chat.messages.length;
   let from = to;
-  for (let letters = 0; from > 0 && to - from < state.shown; from--) if ((letters += textsOf(chat.messages[from - 1]).reduce((sum, one) => sum + one.text.length, 0)) > MOST_SHOWN && from < to) break;
+  for (let letters = 0; from > 0 && to - from < state.shown; from--) if ((letters += lettersOf(chat.messages[from - 1])) > MOST_SHOWN && from < to) break;
   const full = from > 0 && to - from < state.shown;
   const turn = (to: number, shown: number, stick = false) => {
     part = { of: chat.messages, many: chat.messages.length, to };

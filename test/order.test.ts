@@ -34,13 +34,15 @@ G.__fake = {
   },
 };
 const stream = (event: object, more: object = {}) => say({ type: "stream_event", event, ...more });
+const more = (text: string, index = 0) => stream({ type: "content_block_delta", index, delta: { type: "text_delta", text } });
 const write = (text: string, index = 0) => {
   stream({ type: "content_block_start", index, content_block: { type: "text" } });
-  stream({ type: "content_block_delta", index, delta: { type: "text_delta", text } });
+  more(text, index);
 };
 const think = () => stream({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } });
 const search = (query: string) => say({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch", input: { query } }] } });
-const tool = () => say({ type: "control_request", request_id: "r", request: { subtype: "mcp_message", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nothing", arguments: {} } } } });
+const found = () => say({ type: "user", message: { content: [{ type: "tool_result", content: "Web search results for it\nhttps://ferry.example/" }] } });
+const tool = (name = "nothing", input = {}) => say({ type: "control_request", request_id: "r", request: { subtype: "mcp_message", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } } } });
 const done = (text = "") => say({ type: "result", result: text });
 
 G.__kv ??= {};
@@ -102,12 +104,41 @@ reach(reply(), 1);
 ok("opened, it can be selected together with the answer", /^Checking the timetable\.\s+Now the prices\.\s+It leaves/.test(selected()), selected());
 unselect();
 
+const drag = (owner: object, to: number) => {
+  pressOn(owner, 0, { clickCount: 1, modifiers: { shift: false } });
+  reach(owner, to);
+};
+await ask("Where from?");
+write("Looking at the piers now.");
+await wait(80);
+drag(reply(), 2);
+search("ferry piers");
+write("From pier 4, on the left.");
+await wait(20);
+ok("what is selected stays selected when it goes to the work", selected() === "Looking at the", selected());
+tool();
+await wait(80);
+drag(reply().steps!.at(-1) as object, 2);
+done();
+await wait(60);
+ok("and when it comes back as the answer", reply().text === "From pier 4, on the left." && selected() === "From pier 4,", [reply(), selected()]);
+unselect();
+
 await ask("Book it");
 write("Booked. Closing the page.");
 tool();
 done();
 await wait(60);
 ok("without words after the last step, the ones before it are the answer", reply().text === "Booked. Closing the page." && !trail().includes("Booked"), reply());
+
+await ask("Is it still open?");
+think();
+write("Yes, until 18:00.", 1);
+tool();
+think();
+done();
+await wait(60);
+ok("and no step is there twice in a row then", reply().text === "Yes, until 18:00." && trail() === "Thought", [trail(), reply().text]);
 
 await ask("And back?");
 write("The way back is", 0);
@@ -126,6 +157,9 @@ write("I'll compare the times.", 1);
 search("ferry times");
 await wait(20);
 ok("a search says so while it goes on", shown().includes("Searching for ferry times"), shown());
+found();
+await wait(20);
+ok("until it has found something", shown().includes("Searched for ferry times") && !shown().includes("Searching"), shown());
 think();
 write("The first one.", 1);
 await wait(20);
@@ -134,7 +168,39 @@ done("The first one.");
 await wait(60);
 ok("and folds away with them", reply().text === "The first one." && !shown().includes("Thought"), shown());
 
+await ask("Open the ferry site");
+state.careful = true;
+think();
+tool("open_site", { url: "https://ferry.example/" });
+await wait(40);
+ok("while a page tool waits for you, it isn't thinking", shown().includes("Waiting for you") && shown().includes("Thought") && !shown().includes("Thinking"), shown());
+chat.asking()?.answer(false);
+state.careful = false;
+await wait(20);
+done("Fine.");
+await wait(60);
+
+await ask("What does the guide say?");
+write("Getting the guide.");
+tool("read_skill", { name: "summarize" });
+write("While it", 2);
+await wait(60);
+more(" loads: the fare is 900 yen.", 2);
+await wait(20);
+ok("a page tool that is done later doesn't cut a sentence in two", trail() === "“Getting the guide.” > Used skill: summarize" && reply().text === "While it loads: the fare is 900 yen.", [trail(), reply().text]);
+const end = () => chat.asGuest({ chat: state.current, draft: "", added: [], editing: null, stick: true }, 400, () => state.scroll);
+const ends = [end()];
+for (const query of ["ferry", "pier"]) {
+  search(query);
+  ends.push(end());
+}
+ok("a chat page beside a site goes along with every step", new Set(ends).size === 3, ends);
+say({ type: "result", is_error: true, result: "API Error: 529 overloaded" });
+await wait(60);
+ok("when something goes wrong, the work stays in view", reply().error === true && order("Worked for", "Getting the guide.", "900 yen", "too busy"), shown());
+
 await ask("Compare all of them");
+ok("until you ask on", !shown().includes("Getting the guide."), shown());
 write("Starting with the first.");
 search("first ferry");
 await wait(20);
